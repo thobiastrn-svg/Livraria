@@ -355,3 +355,51 @@ details[open] > summary::after { content: "−"; }
   .ambient { display: none; }
   .bookmark, .ribbon, .miolo-ribbon { animation: none; }
 }
+
+/* ---------- Aparições: things from the world of books that pass through the screen ---------- */
+.ap-layer { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+.ap-x { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+/* open book and paper birds */
+.ap-bk { width: 62px; height: 30px; fill: var(--surface); stroke: var(--muted); stroke-width: 1; stroke-linejoin: round; }
+.ap-bd { width: 38px; height: 24px; fill: var(--surface); stroke: var(--muted); stroke-width: .9; stroke-linejoin: round; transform-origin: 50% 62%; animation: ap-flap .42s ease-in-out infinite alternate; }
+@keyframes ap-flap { to { transform: scaleY(.22); } }
+/* the bookshop cat */
+.ap-cat .cf { position: relative; width: 120px; height: 70px; overflow: hidden; }
+.ap-cat svg { position: absolute; inset: 0; width: 120px; height: 70px; color: #2b2620; fill: currentColor; overflow: visible; }
+.ap-layer.night .ap-cat svg { color: #070d0a; }
+.ap-cat .ey { fill: var(--gold); transform-box: fill-box; transform-origin: center; animation: ap-slow 2.6s ease-in-out calc(1.3s * var(--sl, 1)); }
+.ap-layer.night .ap-cat .ey { filter: drop-shadow(0 0 3px #ffd36b); }
+.ap-cat .st { transform-box: fill-box; transform-origin: 100% 100%; animation: ap-flick 2.6s ease-in-out infinite; }
+.ap-cat .hh { transform-box: fill-box; transform-origin: 50% 100%; animation: ap-tilt 2s ease-in-out calc(3.2s * var(--sl, 1)); }
+.ap-cat .ea { transform-box: fill-box; transform-origin: 98% 100%; animation: ap-ear .6s calc(4.6s * var(--sl, 1)); }
+@keyframes ap-flick { 0%, 68%, 100% { transform: none; } 78% { transform: rotate(-32deg); } 88% { transform: rotate(10deg); } }
+@keyframes ap-slow { 0%, 15%, 75%, 100% { transform: none; } 35%, 55% { transform: scaleY(.08); } }
+@keyframes ap-tilt { 0%, 100% { transform: none; } 30%, 70% { transform: rotate(9deg); } }
+@keyframes ap-ear { 30% { transform: rotate(16deg); } 65% { transform: rotate(-5deg); } }
+/* the quill */
+.ap-qt { display: block; white-space: nowrap; font: italic 400 34px/1 Fraunces, Georgia, serif; color: var(--ink); clip-path: inset(0 100% 0 0); }
+.ap-qf { position: absolute; left: 0; top: 0; width: 40px; height: 48px; fill: var(--surface); stroke: var(--muted); stroke-width: 1; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .18)); }
+/* the runaway letter: the original is hidden with a highlight while its twin flies */
+.ap-lt { text-align: center; white-space: pre; }
+::highlight(ap-letter) { color: transparent; }
+/* the note under the door */
+.ap-ntw { left: auto; top: auto; right: 16px; pointer-events: auto; }
+.ap-nt { position: relative; display: block; width: 58px; height: 42px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: linear-gradient(152deg, transparent 49.4%, var(--line) 50%, transparent 50.6%), var(--surface); box-shadow: 0 8px 16px rgba(0, 0, 0, .18); overflow: hidden; cursor: pointer; text-align: left; color: var(--ink); transition: width .35s cubic-bezier(.2, .8, .2, 1), height .35s .3s cubic-bezier(.2, .8, .2, 1), background .3s; }
+.ap-nt:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.ap-nf { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--seal); box-shadow: inset 0 0 0 3px color-mix(in srgb, #000 18%, var(--seal)); transition: opacity .2s; }
+.ap-nq { position: absolute; left: 0; top: 0; width: 240px; padding: 14px 16px; opacity: 0; font: italic 17px/1.3 Fraunces, Georgia, serif; transition: opacity .3s; }
+.ap-nq small { display: block; margin-top: 8px; font: 600 11px/1.3 'Instrument Sans', sans-serif; font-style: normal; letter-spacing: .06em; color: var(--muted); }
+.ap-nt.open { width: 240px; background: var(--surface); }
+.ap-nt.open .ap-nf { opacity: 0; }
+.ap-nt.open .ap-nq { opacity: 1; transition-delay: .6s; }
+/* the moth by the lamp */
+.ap-mt { width: 30px; height: 20px; fill: #d9ccb0; opacity: .92; overflow: visible; }
+.ap-mt .wl, .ap-mt .wr { transform-origin: 15px 10px; animation: ap-mw .09s linear infinite alternate; }
+@keyframes ap-mw { to { transform: scaleX(.35); } }
+/* the owl on the shelf */
+.ap-ow svg { display: block; width: 40px; height: 44px; fill: #08100c; overflow: visible; }
+.ap-ow .eye { fill: var(--gold); filter: drop-shadow(0 0 3px #ffd36b); }
+.ap-ow .pu { fill: #111; }
+.ap-ow .ld { transform-box: fill-box; transform-origin: 50% 0; transform: scaleY(0); }
+:root[data-vivos="desligado"] .ap-layer { display: none; }
+@media (prefers-reduced-motion: reduce) { .ap-layer { display: none; } }

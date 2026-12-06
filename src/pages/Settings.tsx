@@ -244,8 +244,8 @@ export function Settings() {
           options={[['completo', 'Completo'], ['discreto', 'Discreto'], ['desligado', 'Desligado']]}
         />
         <p className="mt-2 text-xs text-muted">
-          {vivos === 'completo' ? 'Luz e poeira no papel de dia, vaga-lumes à noite, a fita balançando e as reações aos seus gestos.'
-            : vivos === 'discreto' ? 'Só a fita balançando e as reações aos seus gestos.'
+          {vivos === 'completo' ? 'Luz e poeira no papel de dia, vaga-lumes à noite, a fita balançando, as reações aos seus gestos e, de vez em quando, uma visita: o gato da livraria, pássaros de papel, uma pena, um bilhete com uma citação sua.'
+            : vivos === 'discreto' ? 'A fita balançando, as reações aos seus gestos e visitas mais raras e menores.'
             : 'Nada se mexe.'}
           {' '}Com “reduzir movimento” ligado no celular, tudo fica parado.
         </p>
