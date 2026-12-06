@@ -1,112 +1,85 @@
 # Minha Livraria
 
-Aplicativo web para catalogar seus livros: sinopse, categorias, status de leitura,
-datas de início/fim e anotações de leitura. Busca automática de dados do livro
-via Google Books API.
+App pessoal para catalogar livros: estante visual, progresso de leitura, anotações e citações, sinopse e categorias automáticas (Google Books), datas de início e fim, meta anual, estatísticas, empréstimos, estantes personalizadas, leitura de código de barras e importação/exportação de planilha.
 
-**Stack:** HTML/CSS/JS puro (sem build) + [Supabase](https://supabase.com) (banco
-de dados + autenticação) + GitHub Pages (hospedagem gratuita).
+Funciona no navegador do celular e pode ser instalado na tela inicial (é um PWA).
 
----
-
-## Passo 1 — Criar o projeto no Supabase
-
-1. Acesse https://supabase.com e crie uma conta gratuita (pode usar login com GitHub).
-2. Clique em **New project**.
-   - Escolha um nome (ex: `livraria`).
-   - Defina uma senha de banco de dados (guarde-a, mas você não vai precisar dela no app).
-   - Escolha a região mais próxima de você.
-3. Aguarde o projeto ser criado (leva ~1 minuto).
-
-## Passo 2 — Criar as tabelas
-
-1. No menu lateral do Supabase, abra **SQL Editor**.
-2. Clique em **New query**.
-3. Copie todo o conteúdo do arquivo [`supabase/schema.sql`](supabase/schema.sql) deste
-   repositório, cole no editor e clique em **Run**.
-4. Isso cria as tabelas `books` e `notes`, já com as regras de segurança (cada
-   usuário só vê os próprios livros).
-
-## Passo 3 — Pegar as credenciais da API
-
-1. No menu lateral, vá em **Project Settings** (ícone de engrenagem) → **API**.
-2. Copie:
-   - **Project URL**
-   - **anon public key**
-
-## Passo 4 — Configurar o app com suas credenciais
-
-1. Edite o arquivo [`js/config.js`](js/config.js) neste repositório.
-2. Substitua:
-   ```js
-   window.SUPABASE_CONFIG = {
-     url: "COLOQUE_AQUI_A_SUPABASE_URL",
-     anonKey: "COLOQUE_AQUI_A_SUPABASE_ANON_KEY",
-   };
-   ```
-   pelos valores que você copiou no Passo 3.
-3. Faça commit dessa alteração (pode editar direto pelo GitHub, no navegador,
-   clicando no ícone de lápis no arquivo).
-
-> A `anonKey` é uma chave pública por design — pode ficar neste arquivo mesmo o
-> repositório sendo público. A segurança real vem das políticas de RLS criadas
-> no Passo 2, que garantem que cada pessoa só acesse os próprios dados.
-
-## Passo 5 — Publicar no GitHub Pages
-
-Este repositório já inclui um workflow (`.github/workflows/pages.yml`) que publica
-o site automaticamente a cada push na branch `main`. Só falta habilitar o Pages:
-
-1. No GitHub, vá em **Settings** → **Pages** (menu lateral).
-2. Em **Build and deployment** → **Source**, selecione **GitHub Actions**.
-3. Faça um push para a branch `main` (ou vá em **Actions** → selecione o workflow
-   "Deploy GitHub Pages" → **Run workflow**).
-4. Após o workflow terminar (ícone verde), o link do seu site aparece em
-   **Settings → Pages**, algo como:
-   `https://thobiastrn-svg.github.io/Livraria/`
-
-## Passo 6 — Confirmação de e-mail (opcional, recomendado)
-
-Por padrão, o Supabase exige confirmação de e-mail ao criar conta. Isso é bom
-para segurança. Se preferir pular isso (uso só por você):
-
-1. No Supabase: **Authentication** → **Providers** → **Email**.
-2. Desative **Confirm email**.
-
-## Como usar o app
-
-1. Acesse o link do GitHub Pages.
-2. Na primeira vez, clique em **Criar conta**, informe e-mail e senha.
-3. Clique em **Adicionar livro**:
-   - Digite o título (ou ISBN) no campo de busca e pressione Enter.
-   - Clique no resultado correto — capa, autor, sinopse e categoria são
-     preenchidos automaticamente.
-   - Ajuste o status (quero ler / lendo / lido / abandonado), datas de início e
-     término, e nota.
-   - Salve.
-4. Clique em um livro da estante para editá-lo, adicionar anotações de leitura
-   (pode adicionar várias ao longo do tempo) ou excluí-lo.
-5. Use a busca e o filtro de status no topo para encontrar livros na sua estante.
+- **Frontend:** React + TypeScript + Vite + Tailwind, publicado no GitHub Pages.
+- **Banco de dados e login:** Supabase (plano gratuito).
 
 ---
 
-## Estrutura do projeto
+## Configuração (uma vez só)
 
-```
-index.html              → página principal (login + app)
-css/style.css            → estilos
-js/config.js             → credenciais do Supabase (editar com suas chaves)
-js/app.js                → lógica do app (autenticação, CRUD, busca de livros)
-supabase/schema.sql      → script SQL para criar as tabelas no Supabase
-.github/workflows/pages.yml → publica automaticamente no GitHub Pages
-```
+### 1. Criar o banco no Supabase
 
-## Rodando localmente (opcional)
+1. Crie uma conta em [supabase.com](https://supabase.com) e clique em **New project**. Guarde a senha do banco.
+2. No menu lateral, abra **SQL Editor** → **New query**.
+3. Copie todo o conteúdo de [`supabase/schema.sql`](supabase/schema.sql), cole e clique em **Run**.
+   O script pode ser rodado de novo sem perder dados (use isso quando ele for atualizado).
+4. Em **Project Settings → API** (ou **Data API**), copie:
+   - **Project URL** (algo como `https://abcd.supabase.co`)
+   - a chave **anon public** (ou **publishable key**)
 
-Não há build — basta abrir `index.html` num servidor estático simples, por exemplo:
+   A chave `anon` pode ficar pública: quem protege os dados são as regras de segurança (RLS) criadas pelo script — cada pessoa só vê os próprios livros. **Nunca use a chave `service_role`.**
+
+### 2. Ajustar o login no Supabase
+
+Em **Authentication → URL Configuration**:
+
+- **Site URL:** `https://thobiastrn-svg.github.io/Livraria/`
+- Em **Redirect URLs**, adicione o mesmo endereço.
+
+Opcional: em **Authentication → Sign In / Providers → Email**, desligue **Confirm email** se não quiser confirmar o e-mail ao criar a conta. Se deixar ligado, o link de confirmação vai levar ao endereço acima.
+
+### 3. Configurar o GitHub
+
+1. No repositório, vá em **Settings → Secrets and variables → Actions → aba Variables → New repository variable** e crie:
+   - `VITE_SUPABASE_URL` = a Project URL
+   - `VITE_SUPABASE_ANON_KEY` = a chave anon public
+2. Em **Settings → Pages**, em **Source**, escolha **GitHub Actions**.
+3. Junte (merge) a branch de desenvolvimento na `main`. Cada push na `main` publica o app automaticamente (aba **Actions**, fluxo “Publicar no GitHub Pages”). Para republicar sem mudar código, abra esse fluxo e clique em **Run workflow**.
+
+O app fica em **https://thobiastrn-svg.github.io/Livraria/**.
+
+### 4. Instalar no celular
+
+- **iPhone (Safari):** botão Compartilhar → **Adicionar à Tela de Início**.
+- **Android (Chrome):** menu ⋮ → **Instalar app** / **Adicionar à tela inicial**.
+
+---
+
+## Usando
+
+- **Adicionar livro:** botão **+** → busque por título, autor ou ISBN, ou toque no ícone de câmera para ler o código de barras. Dá para cadastrar manualmente também.
+- **Progresso:** na página do livro, use −10/+10 ou digite a página. Ao chegar na última página o livro vira “Lido” com a data de término.
+- **Anotações e citações:** abas na página do livro; todas ficam reunidas em **Notas**.
+- **Estante:** veja como lombadas (cor tirada da capa, espessura pelo número de páginas), capas, grade ou lista. Agrupe por status, categoria, autor, cor ou suas estantes. **Arrumar** deixa você ordenar os livros à mão.
+- **Meta, estantes personalizadas, tema e planilha:** em **Ajustes** (ícone de perfil na tela inicial).
+- **Importar:** aceita o CSV exportado do Goodreads e planilhas com colunas como Título, Autor, ISBN, Status, Páginas, Nota, Início e Fim.
+
+---
+
+## Rodando no computador (opcional)
+
+Requer Node.js 20 ou mais novo.
 
 ```bash
-python3 -m http.server 8000
+cp .env.example .env   # preencha com a URL e a chave do Supabase
+npm install
+npm run dev
 ```
 
-E acessar `http://localhost:8000`.
+`npm run build` gera a versão final em `dist/`.
+
+## Estrutura
+
+```
+src/
+  pages/        telas (Início, Estante, Livro, Adicionar, Notas, Números, Ajustes, Login)
+  components/   peças reutilizáveis (capa, formulário, scanner, navegação…)
+  context/      login (AuthContext), dados (DataContext), avisos (ToastContext)
+  lib/          Supabase, Google Books, CSV, datas, cores, estatísticas
+supabase/schema.sql   tabelas e regras de segurança
+prototipo/            protótipo visual estático usado no planejamento
+```

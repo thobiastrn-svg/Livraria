@@ -1,0 +1,314 @@
+import { useState, type CSSProperties } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useData } from '../context/DataContext'
+import { useToast } from '../context/ToastContext'
+import { Cover } from '../components/Cover'
+import { Icon } from '../components/Icon'
+import { NoteItem } from '../components/NoteItem'
+import { Chip, Empty, IconButton, ProgressBar, Segmented, Stars } from '../components/ui'
+import { bookColors } from '../lib/color'
+import { daysBetween, fmtDate, today } from '../lib/dates'
+import { pct } from '../lib/stats'
+import { FORMAT_LABEL, STATUS_LABEL, STATUS_ORDER, type Note, type NoteKind } from '../lib/types'
+
+type Tab = 'nota' | 'citacao' | 'info'
+
+export function BookDetail() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const data = useData()
+  const { books, notes, shelves, links, loading } = data
+  const book = books.find((b) => b.id === id)
+  const [tab, setTab] = useState<Tab>('nota')
+  const [openSyn, setOpenSyn] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [draftPage, setDraftPage] = useState('')
+  const [editing, setEditing] = useState<Note | null>(null)
+  const [loanName, setLoanName] = useState('')
+  const [pageInput, setPageInput] = useState<string | null>(null)
+
+  if (!book) {
+    return (
+      <div className="safe-top">
+        <IconButton icon="back" label="Voltar" onClick={() => navigate('/estante')} />
+        <Empty>{loading ? 'Carregando…' : 'Este livro não está mais na sua estante.'}</Empty>
+      </div>
+    )
+  }
+
+  const bookNotes = notes.filter((n) => n.book_id === book.id)
+  const plain = bookNotes.filter((n) => n.kind === 'nota')
+  const quotes = bookNotes.filter((n) => n.kind === 'citacao')
+  const bookShelfIds = new Set(links.filter((l) => l.book_id === book.id).map((l) => l.shelf_id))
+  const days = book.start_date && book.end_date && book.end_date >= book.start_date ? daysBetween(book.start_date, book.end_date) : 0
+  const [c1] = bookColors(book.title, book.spine_color)
+
+  const step = async (delta: number) => data.setProgress(book, book.current_page + delta)
+
+  const commitPage = async () => {
+    if (pageInput == null) return
+    const v = parseInt(pageInput, 10)
+    setPageInput(null)
+    if (Number.isFinite(v)) await data.setProgress(book, v)
+  }
+
+  const saveNote = async () => {
+    const text = draft.trim()
+    if (!text) return toast('Escreva algo antes de salvar.')
+    const page = draftPage === '' ? null : parseInt(draftPage, 10) || null
+    const ok = editing
+      ? await data.updateNote(editing.id, text, page)
+      : await data.addNote(book.id, tab as NoteKind, text, page)
+    if (ok) {
+      toast(editing ? 'Alterações salvas' : tab === 'citacao' ? 'Citação salva' : 'Anotação salva')
+      setDraft('')
+      setDraftPage('')
+      setEditing(null)
+    }
+  }
+
+  const startEdit = (n: Note) => {
+    setEditing(n)
+    setDraft(n.content)
+    setDraftPage(n.page != null ? String(n.page) : '')
+  }
+
+  const removeNote = async (n: Note) => {
+    if (!window.confirm(n.kind === 'citacao' ? 'Excluir esta citação?' : 'Excluir esta anotação?')) return
+    await data.deleteNote(n.id)
+    if (editing?.id === n.id) { setEditing(null); setDraft(''); setDraftPage('') }
+  }
+
+  const removeBook = async () => {
+    if (!window.confirm(`Excluir "${book.title}" e todas as anotações dele? Isso não pode ser desfeito.`)) return
+    if (await data.deleteBook(book.id)) {
+      toast('Livro excluído')
+      navigate('/estante', { replace: true })
+    }
+  }
+
+  const lend = async () => {
+    const name = loanName.trim()
+    if (!name) return toast('Digite para quem você emprestou.')
+    if (await data.updateBook(book.id, { loaned_to: name, loaned_at: today() })) {
+      setLoanName('')
+      toast(`Emprestado para ${name}`)
+    }
+  }
+
+  const list = tab === 'citacao' ? quotes : plain
+
+  return (
+    <>
+      <div
+        className="safe-top -mx-4 grid justify-items-center px-4 pb-6"
+        style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${c1} 32%, var(--bg)), var(--bg))` } as CSSProperties}
+      >
+        <div className="mb-2 flex w-full justify-between">
+          <IconButton icon="back" label="Voltar" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/estante'))} />
+          <Link to={`/livro/${book.id}/editar`} aria-label="Editar livro" className="grid h-11 w-11 place-items-center rounded-[14px] bg-surface">
+            <Icon name="edit" />
+          </Link>
+        </div>
+        <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={150} className="shadow-[0_14px_30px_rgba(0,0,0,.3)]" />
+      </div>
+
+      <div className="grid justify-items-center gap-1 text-center">
+        <h1 className="text-[26px] font-bold leading-tight">{book.title}</h1>
+        {book.authors && <p className="text-muted">{book.authors}</p>}
+        <Stars value={book.rating} onChange={(v) => data.updateBook(book.id, { rating: v })} />
+      </div>
+
+      <Segmented
+        className="mt-4"
+        value={book.status}
+        onChange={(s) => data.changeStatus(book, s)}
+        options={STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]])}
+      />
+
+      {book.status !== 'quero_ler' && (
+        <div className="mt-3 rounded-[18px] bg-surface p-4">
+          {book.pages ? (
+            <>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted">Progresso</span>
+                <b>{pct(book)}%</b>
+              </div>
+              <ProgressBar value={pct(book)} className="my-3 h-1.5" />
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => step(-10)} className="h-11 w-12 flex-none rounded-xl bg-bg font-semibold" aria-label="Voltar 10 páginas">−10</button>
+                <label className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-sm text-muted">
+                  Página
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={book.pages}
+                    value={pageInput ?? String(book.current_page)}
+                    onChange={(e) => setPageInput(e.target.value)}
+                    onBlur={commitPage}
+                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                    className="h-11 w-16 rounded-xl border border-line bg-bg text-center font-semibold text-ink"
+                  />
+                  de {book.pages}
+                </label>
+                <button type="button" onClick={() => step(10)} className="h-11 w-12 flex-none rounded-xl bg-bg font-semibold" aria-label="Avançar 10 páginas">+10</button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted">
+              Informe o total de páginas em <Link className="font-semibold text-accent" to={`/livro/${book.id}/editar`}>Editar</Link> para acompanhar o progresso.
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-3 grid grid-cols-2 gap-2.5">
+        <label className="grid gap-1 text-[13px] font-medium text-muted">
+          Início
+          <input className="field" type="date" value={book.start_date ?? ''} onChange={(e) => data.updateBook(book.id, { start_date: e.target.value || null })} />
+        </label>
+        <label className="grid gap-1 text-[13px] font-medium text-muted">
+          Término
+          <input className="field" type="date" value={book.end_date ?? ''} onChange={(e) => data.updateBook(book.id, { end_date: e.target.value || null })} />
+        </label>
+      </div>
+      {days > 0 && (
+        <p className="mt-2 text-[13px] text-muted">
+          Lido em {days} {days === 1 ? 'dia' : 'dias'}{book.pages ? `, cerca de ${Math.round(book.pages / days)} páginas por dia` : ''}
+        </p>
+      )}
+
+      {(book.categories.length > 0 || book.format) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {book.categories.map((c) => <Chip key={c}>{c}</Chip>)}
+          <Chip>{FORMAT_LABEL[book.format]}</Chip>
+        </div>
+      )}
+
+      {book.synopsis && (
+        <section className="mt-6">
+          <h2 className="text-lg font-semibold">Sinopse</h2>
+          <p className={`mt-2 whitespace-pre-line text-[15px] ${openSyn ? '' : 'line-clamp-4'}`}>{book.synopsis}</p>
+          <button type="button" onClick={() => setOpenSyn(!openSyn)} className="py-1.5 text-sm font-semibold text-accent">
+            {openSyn ? 'Ler menos' : 'Ler mais'}
+          </button>
+        </section>
+      )}
+
+      <div className="mt-6 flex gap-5 border-b border-line" role="tablist">
+        {([['nota', `Anotações ${plain.length}`], ['citacao', `Citações ${quotes.length}`], ['info', 'Detalhes']] as [Tab, string][]).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => { setTab(k); setEditing(null); setDraft(''); setDraftPage('') }}
+            className={`-mb-px border-b-2 py-2.5 text-[15px] font-semibold ${tab === k ? 'border-accent text-ink' : 'border-transparent text-muted'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'info' ? (
+        <>
+          <dl className="mt-2">
+            {([
+              ['Formato', FORMAT_LABEL[book.format]],
+              ['Páginas', book.pages ?? '—'],
+              ['ISBN', book.isbn || '—'],
+              ['Editora', [book.publisher, book.published_year].filter(Boolean).join(', ') || '—'],
+              ['Onde comprei', book.purchase_place || '—'],
+              ['Adicionado em', fmtDate(book.created_at)],
+              ['Emprestado para', book.loaned_to ? `${book.loaned_to}${book.loaned_at ? ` desde ${fmtDate(book.loaned_at)}` : ''}` : 'Ninguém'],
+            ] as [string, string | number][]).map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-3 border-b border-line py-3 text-[15px]">
+                <dt className="text-muted">{k}</dt>
+                <dd className="text-right font-medium">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {book.loaned_to ? (
+            <button
+              type="button"
+              onClick={async () => { if (await data.updateBook(book.id, { loaned_to: null, loaned_at: null })) toast('Livro de volta à estante') }}
+              className="mt-4 h-12 w-full rounded-2xl bg-accent font-semibold text-on-accent"
+            >
+              Marcar como devolvido
+            </button>
+          ) : (
+            <div className="mt-4 flex gap-2">
+              <input className="field" placeholder="Emprestar para…" aria-label="Nome de quem pegou emprestado" value={loanName} onChange={(e) => setLoanName(e.target.value)} />
+              <button type="button" onClick={lend} className="h-[46px] flex-none rounded-2xl bg-accent px-4 font-semibold text-on-accent">Registrar</button>
+            </div>
+          )}
+
+          {shelves.length > 0 && (
+            <>
+              <p className="mt-6 text-[13px] font-medium text-muted">Estantes personalizadas</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {shelves.map((s) => (
+                  <Chip key={s.id} subtle on={bookShelfIds.has(s.id)} onClick={() => data.toggleShelf(book.id, s.id)}>{s.name}</Chip>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="mt-8 grid gap-2">
+            <Link to={`/livro/${book.id}/editar`} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-surface font-semibold">
+              <Icon name="edit" size={18} /> Editar informações
+            </Link>
+            <button type="button" onClick={removeBook} className="flex h-12 items-center justify-center gap-2 rounded-2xl font-semibold text-accent">
+              <Icon name="trash" size={18} /> Excluir livro
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="mt-3.5 rounded-2xl bg-surface p-3">
+            <textarea
+              rows={3}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label={tab === 'citacao' ? 'Texto da citação' : 'Texto da anotação'}
+              placeholder={tab === 'citacao' ? 'Copie o trecho que marcou você' : 'O que você pensou nesta parte?'}
+              className="w-full resize-none bg-transparent outline-none placeholder:text-muted"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-[13px] text-muted">
+                Página
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={draftPage}
+                  placeholder={book.current_page ? String(book.current_page) : ''}
+                  onChange={(e) => setDraftPage(e.target.value)}
+                  className="h-9 w-16 rounded-[10px] border border-line bg-bg text-center text-ink"
+                />
+              </label>
+              <div className="flex gap-2">
+                {editing && (
+                  <button type="button" onClick={() => { setEditing(null); setDraft(''); setDraftPage('') }} className="h-11 rounded-2xl px-3 font-semibold text-muted">
+                    Cancelar
+                  </button>
+                )}
+                <button type="button" onClick={saveNote} className="h-11 rounded-2xl bg-accent px-5 font-semibold text-on-accent">
+                  {editing ? 'Salvar alteração' : 'Salvar'}
+                </button>
+              </div>
+            </div>
+          </div>
+          {list.length ? (
+            <div className="mt-1">
+              {list.map((n) => <NoteItem key={n.id} note={n} onEdit={() => startEdit(n)} onDelete={() => removeNote(n)} />)}
+            </div>
+          ) : (
+            <Empty>{tab === 'citacao' ? 'Nenhuma citação ainda.' : 'Nenhuma anotação ainda.'}</Empty>
+          )}
+        </>
+      )}
+    </>
+  )
+}

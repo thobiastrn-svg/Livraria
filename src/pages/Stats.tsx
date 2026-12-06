@@ -1,0 +1,164 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useData } from '../context/DataContext'
+import { Cover } from '../components/Cover'
+import { Icon } from '../components/Icon'
+import { Empty, PageTitle, ProgressBar, SectionHead } from '../components/ui'
+import { MONTH_INITIALS, MONTH_NAMES, yearOf } from '../lib/dates'
+import { streak, yearStats } from '../lib/stats'
+import { FORMAT_LABEL } from '../lib/types'
+
+function Kpi({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="rounded-[18px] bg-surface p-4">
+      <p className="text-[26px] font-bold leading-tight">{value}</p>
+      <p className="text-[13px] text-muted">{label}</p>
+    </div>
+  )
+}
+
+function Bars({ rows }: { rows: [string, number][] }) {
+  const max = Math.max(1, ...rows.map((r) => r[1]))
+  return (
+    <div className="grid gap-2.5 rounded-[18px] bg-surface p-4">
+      {rows.map(([label, n]) => (
+        <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+          <span className="truncate text-sm">{label}</span>
+          <span className="text-sm font-semibold">{n}</span>
+          <div className="col-span-2 h-2 overflow-hidden rounded-full bg-surface2">
+            <div className="h-full rounded-full bg-teal" style={{ width: `${(n / max) * 100}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function Stats() {
+  const { books, goals, days } = useData()
+  const thisYear = new Date().getFullYear()
+  const years = useMemo(() => {
+    const s = new Set<number>([thisYear])
+    for (const b of books) {
+      const y = yearOf(b.end_date)
+      if (y && b.status === 'lido') s.add(y)
+    }
+    return [...s].sort((a, b) => b - a)
+  }, [books, thisYear])
+  const [year, setYear] = useState(thisYear)
+  const st = useMemo(() => yearStats(books, year), [books, year])
+  const goal = goals.find((g) => g.year === year)?.target ?? null
+  const maxMonth = Math.max(...st.byMonth)
+  const best = maxMonth > 0 ? st.byMonth.indexOf(maxMonth) : -1
+  const daysInYear = days.filter((d) => d.day.startsWith(String(year))).length
+  const streakNow = streak(days).count
+  const formats = st.formats.filter(([, n]) => n > 0).map(([f, n]) => [FORMAT_LABEL[f], n] as [string, number])
+
+  const idx = years.indexOf(year)
+
+  return (
+    <>
+      <PageTitle
+        title="Números"
+        subtitle="Seu ano em leitura"
+        right={
+          <div className="flex items-center gap-1 rounded-[14px] bg-surface p-1">
+            <button type="button" aria-label="Ano anterior" disabled={idx >= years.length - 1} onClick={() => setYear(years[idx + 1])} className="grid h-9 w-9 place-items-center rounded-[10px] disabled:opacity-30">
+              <Icon name="back" size={18} />
+            </button>
+            <b className="min-w-12 text-center">{year}</b>
+            <button type="button" aria-label="Próximo ano" disabled={idx <= 0} onClick={() => setYear(years[idx - 1])} className="grid h-9 w-9 rotate-180 place-items-center rounded-[10px] disabled:opacity-30">
+              <Icon name="back" size={18} />
+            </button>
+          </div>
+        }
+      />
+
+      {goal ? (
+        <section className="mt-5 rounded-[18px] bg-surface p-4">
+          <div className="flex items-baseline justify-between">
+            <span className="font-semibold">Meta de {year}</span>
+            <span className="text-sm text-muted">{st.read.length} de {goal} livros</span>
+          </div>
+          <ProgressBar value={Math.min(100, (st.read.length / goal) * 100)} className="mt-3 h-2.5" />
+          <p className="mt-2 text-[13px] text-muted">
+            {st.read.length >= goal ? 'Meta batida! 🎉' : year === thisYear ? `Faltam ${goal - st.read.length} livros.` : 'Meta não alcançada.'}
+          </p>
+        </section>
+      ) : year === thisYear ? (
+        <Link to="/ajustes" className="mt-5 flex items-center justify-between rounded-[18px] bg-surface p-4">
+          <span className="font-semibold">Definir uma meta para {year}</span>
+          <Icon name="chev" />
+        </Link>
+      ) : null}
+
+      <section className="mt-3 grid grid-cols-2 gap-3">
+        <Kpi value={String(st.read.length)} label={st.read.length === 1 ? 'livro lido' : 'livros lidos'} />
+        <Kpi value={st.pages.toLocaleString('pt-BR')} label="páginas" />
+        <Kpi value={st.avgDays !== null ? `${st.avgDays} d` : '—'} label="média por livro" />
+        <Kpi value={st.avgRating !== null ? `${st.avgRating.toFixed(1).replace('.', ',')} ★` : '—'} label="nota média" />
+        <Kpi value={String(daysInYear)} label="dias com leitura" />
+        <Kpi value={String(streakNow)} label="sequência atual" />
+      </section>
+
+      {st.read.length === 0 ? (
+        <Empty>Nenhum livro concluído em {year}. Marque um livro como “Lido” e ele aparece aqui.</Empty>
+      ) : (
+        <>
+          <section className="mt-7">
+            <SectionHead title="Livros por mês" />
+            <div className="rounded-[18px] bg-surface p-4">
+              <div className="flex h-32 items-end gap-1.5">
+                {st.byMonth.map((n, i) => (
+                  <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                    {n > 0 && <span className="text-[11px] font-semibold">{n}</span>}
+                    <div
+                      className={`w-full rounded-t-md ${i === best ? 'bg-accent' : 'bg-teal/70'}`}
+                      style={{ height: n ? `${(n / maxMonth) * 100}%` : 3, opacity: n ? 1 : 0.25 }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-1.5 flex gap-1.5">
+                {MONTH_INITIALS.map((m, i) => <span key={i} className="flex-1 text-center text-[11px] text-muted">{m}</span>)}
+              </div>
+              {best >= 0 && <p className="mt-3 text-[13px] text-muted">Seu melhor mês foi <b className="text-ink">{MONTH_NAMES[best]}</b>, com {maxMonth} {maxMonth === 1 ? 'livro' : 'livros'}.</p>}
+            </div>
+          </section>
+
+          {st.categories.length > 0 && (
+            <section className="mt-7">
+              <SectionHead title="Categorias" />
+              <Bars rows={st.categories} />
+            </section>
+          )}
+
+          {st.authors.length > 0 && (
+            <section className="mt-7">
+              <SectionHead title="Autores mais lidos" />
+              <Bars rows={st.authors} />
+            </section>
+          )}
+
+          {formats.length > 0 && (
+            <section className="mt-7">
+              <SectionHead title="Formatos" />
+              <Bars rows={formats} />
+            </section>
+          )}
+
+          <section className="mt-7">
+            <SectionHead title={`Lidos em ${year}`} />
+            <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
+              {[...st.read].sort((a, b) => (b.end_date ?? '').localeCompare(a.end_date ?? '')).map((b) => (
+                <Link key={b.id} to={`/livro/${b.id}`} aria-label={b.title} className="block">
+                  <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width="100%" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  )
+}
