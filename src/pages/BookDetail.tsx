@@ -1,13 +1,81 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
-import { Empty, IconButton, SectionHead } from '../components/ui'
+import { Empty, Fleuron, IconButton, SectionHead } from '../components/ui'
 import { daysBetween, fmtDate, today } from '../lib/dates'
 import { FORMAT_LABEL, STATUS_LABEL } from '../lib/types'
+import type { Book } from '../lib/types'
+
+/** Where the reader is in the story, named like the parts of a book. */
+function phase(p: number, done: boolean) {
+  if (done) return 'Fim.'
+  if (p <= 10) return 'Prólogo'
+  if (p <= 35) return 'Primeiros capítulos'
+  if (p <= 65) return 'No meio da trama'
+  if (p <= 90) return 'Rumo ao clímax'
+  return 'Últimas páginas'
+}
+
+function eta(days: number) {
+  if (days <= 1) return 'amanhã'
+  if (days < 7) return `cerca de ${days} dias`
+  if (days < 60) { const w = Math.round(days / 7); return `cerca de ${w} ${w === 1 ? 'semana' : 'semanas'}` }
+  const m = Math.round(days / 30)
+  return `cerca de ${m} meses`
+}
+
+/** "Onde você parou": the page block of the book, aged where it was read, with the ribbon at today's page. */
+function ReadingProgress({ book }: { book: Book }) {
+  const total = book.pages ?? 0
+  const done = book.status === 'lido'
+  const page = done ? total : Math.min(book.current_page ?? 0, total)
+  if (!total || (book.status === 'quero_ler' && page === 0)) return null
+  const p = Math.round((page / total) * 100)
+  const left = total - page
+  const n = (v: number) => v.toLocaleString('pt-BR')
+  const until = done ? book.end_date ?? today() : today()
+  const elapsed = book.start_date && until >= book.start_date ? daysBetween(book.start_date, until) : 0
+  const pace = elapsed > 0 && page > 0 ? Math.max(1, Math.round(page / elapsed)) : 0
+
+  let caption: ReactNode
+  if (done) {
+    caption = elapsed > 0
+      ? <>Você atravessou as <b className="font-semibold">{n(total)} páginas</b> em {elapsed} {elapsed === 1 ? 'dia' : 'dias'}, cerca de {Math.round(total / elapsed)} por dia.</>
+      : <>Você atravessou as <b className="font-semibold">{n(total)} páginas</b>.</>
+  } else if (left === 0) {
+    caption = <>Você chegou à última página. Falta só marcar o livro como lido.</>
+  } else if (book.status === 'abandonado') {
+    caption = <>Faltam <b className="font-semibold">{n(left)} {left === 1 ? 'página' : 'páginas'}</b>. A fita espera por você na página {page}.</>
+  } else if (pace && book.status === 'lendo') {
+    caption = <>Faltam <b className="font-semibold">{n(left)} {left === 1 ? 'página' : 'páginas'}</b>. No seu ritmo de {pace} {pace === 1 ? 'página' : 'páginas'} por dia, você chega ao fim em <i>{eta(Math.ceil(left / pace))}</i>.</>
+  } else {
+    caption = <>Faltam <b className="font-semibold">{n(left)} {left === 1 ? 'página' : 'páginas'}</b>.</>
+  }
+
+  return (
+    <section className="mt-[18px]" aria-label="Progresso da leitura">
+      <SectionHead title="Onde você parou" size={20} />
+      <p className="flex items-baseline justify-between gap-3 font-serif text-[26px] leading-tight">
+        <i className="text-seal">{phase(p, done)}</i>
+        <span className="tabular-nums">{p}<span className="text-base text-muted">%</span></span>
+      </p>
+      <div className="miolo mt-3" role="img" aria-label={`Miolo do livro: ${p}% das páginas lidas`}>
+        <div className="miolo-block" />
+        {p > 0 && <div className="miolo-read" style={{ width: `${p}%` }} />}
+        <i className="miolo-ribbon" style={{ left: `clamp(5px, ${p}%, calc(100% - 5px))` }} />
+      </div>
+      <div className="mt-3.5 flex justify-between text-xs text-muted" aria-hidden="true">
+        <span>Prólogo</span><span>Meio da trama</span><span>Fim</span>
+      </div>
+      <p className="mt-3 font-serif text-[15px] leading-normal">{caption}</p>
+      {done && <Fleuron />}
+    </section>
+  )
+}
 
 type Tab = 'nota' | 'citacao' | 'info'
 
@@ -90,6 +158,8 @@ export function BookDetail() {
           <p className="text-xs text-muted">sua nota</p>
         </div>
       </div>
+
+      <ReadingProgress book={book} />
 
       {book.status === 'lendo' && (
         <Link
