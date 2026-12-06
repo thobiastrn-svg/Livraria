@@ -27,6 +27,7 @@ export function BookDetail() {
   const [editing, setEditing] = useState<Note | null>(null)
   const [loanName, setLoanName] = useState('')
   const [pageInput, setPageInput] = useState<string | null>(null)
+  const [findingSyn, setFindingSyn] = useState(false)
 
   if (!book) {
     return (
@@ -187,15 +188,44 @@ export function BookDetail() {
         </div>
       )}
 
-      {book.synopsis && (
-        <section className="mt-6">
-          <h2 className="text-lg font-semibold">Sinopse</h2>
-          <p className={`mt-2 whitespace-pre-line text-[15px] ${openSyn ? '' : 'line-clamp-4'}`}>{book.synopsis}</p>
-          <button type="button" onClick={() => setOpenSyn(!openSyn)} className="py-1.5 text-sm font-semibold text-accent">
-            {openSyn ? 'Ler menos' : 'Ler mais'}
-          </button>
-        </section>
-      )}
+      <section className="mt-6">
+        <h2 className="text-lg font-semibold">Sinopse</h2>
+        {book.synopsis ? (
+          <>
+            <p className={`mt-2 whitespace-pre-line text-[15px] ${openSyn ? '' : 'line-clamp-4'}`}>{book.synopsis}</p>
+            <button type="button" onClick={() => setOpenSyn(!openSyn)} className="py-1.5 text-sm font-semibold text-accent">
+              {openSyn ? 'Ler menos' : 'Ler mais'}
+            </button>
+          </>
+        ) : (
+          <div className="mt-2 rounded-2xl bg-surface p-4">
+            <p className="text-sm text-muted">Este livro ainda não tem sinopse.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={findingSyn}
+                onClick={async () => {
+                  setFindingSyn(true)
+                  try {
+                    const n = await data.enrichBooks([book], () => {})
+                    toast(n ? 'Dados do livro atualizados' : 'Não encontrei a sinopse deste livro. Você pode escrever uma em Editar.')
+                  } catch {
+                    toast('A busca está indisponível agora. Tente de novo em alguns minutos.')
+                  } finally {
+                    setFindingSyn(false)
+                  }
+                }}
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-accent px-3.5 text-sm font-semibold text-on-accent disabled:opacity-60"
+              >
+                <Icon name="search" size={16} /> {findingSyn ? 'Buscando…' : 'Buscar sinopse'}
+              </button>
+              <Link to={`/livro/${book.id}/editar`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-3.5 text-sm font-semibold">
+                <Icon name="edit" size={16} /> Escrever
+              </Link>
+            </div>
+          </div>
+        )}
+      </section>
 
       <div className="mt-6 flex gap-5 border-b border-line" role="tablist">
         {([['nota', `Anotações ${plain.length}`], ['citacao', `Citações ${quotes.length}`], ['info', 'Detalhes']] as [Tab, string][]).map(([k, label]) => (
