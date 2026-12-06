@@ -317,7 +317,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       for (let i = 0; i < list.length; i++) {
         const b = list[i]
         try {
-          const found = (b.isbn ? await findByIsbn(b.isbn) : null) ?? (await findBestMatch(b.title, b.authors))
+          const found = (b.isbn ? await findByIsbn(b.isbn, b.title) : null) ?? (await findBestMatch(b.title, b.authors))
           if (found) {
             const patch: Partial<BookInput> = {}
             if (!b.cover_url && found.cover_url) patch.cover_url = found.cover_url

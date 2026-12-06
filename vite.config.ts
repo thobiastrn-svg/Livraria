@@ -33,7 +33,7 @@ export default defineConfig({
       workbox: {
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/books\.google(usercontent)?\.com\/.*/,
+            urlPattern: /^https:\/\/(books\.google(usercontent)?\.com|covers\.openlibrary\.org)\/.*/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'capas',

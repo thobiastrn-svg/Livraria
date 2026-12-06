@@ -125,21 +125,104 @@ export class RateLimitError extends Error {
   }
 }
 
-export async function searchBooks(query: string, signal?: AbortSignal, lang?: string): Promise<FoundBook[]> {
-  const q = query.trim()
-  if (!q) return []
-  const term = looksLikeIsbn(q) ? `isbn:${q.replace(/[-\s]/g, '')}` : q
-  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(term)}&maxResults=20&printType=books${lang ? `&langRestrict=${lang}` : ''}`
+const GOOGLE_KEY = (import.meta.env.VITE_GOOGLE_BOOKS_KEY as string | undefined) ?? ''
+/** After Google refuses (429), go straight to Open Library for a while instead of hammering it. */
+let googleBlockedUntil = 0
+
+async function googleSearch(term: string, signal?: AbortSignal, lang?: string): Promise<FoundBook[]> {
+  if (Date.now() < googleBlockedUntil) throw new RateLimitError()
+  const url =
+    `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(term)}&maxResults=20&printType=books` +
+    (lang ? `&langRestrict=${lang}` : '') +
+    (GOOGLE_KEY ? `&key=${GOOGLE_KEY}` : '')
   const res = await fetch(url, { signal })
-  if (res.status === 429) throw new RateLimitError()
+  if (res.status === 429 || res.status === 403) {
+    googleBlockedUntil = Date.now() + 5 * 60_000
+    throw new RateLimitError()
+  }
   if (!res.ok) throw new Error('A busca de livros não respondeu. Tente de novo.')
   const data = (await res.json()) as { items?: { id: string; volumeInfo: VolumeInfo }[] }
   return (data.items ?? []).map((i) => toFound(i.id, i.volumeInfo))
 }
 
-export async function findByIsbn(isbn: string): Promise<FoundBook | null> {
+// ---------------------------------------------------------------------------
+// Open Library: open catalogue, no key needed. Used when Google refuses.
+// ---------------------------------------------------------------------------
+interface OLDoc {
+  key: string
+  title?: string
+  subtitle?: string
+  author_name?: string[]
+  isbn?: string[]
+  cover_i?: number
+  number_of_pages_median?: number
+  publisher?: string[]
+  first_publish_year?: number
+  language?: string[]
+  subject?: string[]
+}
+
+const OL_FIELDS = 'key,title,subtitle,author_name,isbn,cover_i,number_of_pages_median,publisher,first_publish_year,language,subject'
+
+function olToFound(d: OLDoc): FoundBook {
+  const isbn = d.isbn?.find((i) => i.length === 13 && /^97[89]65|^97[89]85/.test(i)) ?? d.isbn?.find((i) => i.length === 13) ?? d.isbn?.[0] ?? ''
+  const cats = (d.subject ?? []).map(translateCategory).filter((c) => /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(c) && c.length < 30)
+  return {
+    key: 'ol:' + d.key,
+    title: d.subtitle && d.title && d.title.length < 40 ? `${d.title}: ${d.subtitle}` : d.title ?? 'Sem título',
+    authors: (d.author_name ?? []).slice(0, 3).join(', '),
+    isbn,
+    cover_url: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : '',
+    synopsis: '',
+    categories: [...new Set(cats)].slice(0, 3),
+    pages: d.number_of_pages_median ?? null,
+    publisher: d.publisher?.[0] ?? '',
+    published_year: d.first_publish_year ? String(d.first_publish_year) : '',
+  }
+}
+
+async function olSearch(params: Record<string, string>, signal?: AbortSignal): Promise<FoundBook[]> {
+  const qs = new URLSearchParams({ ...params, fields: OL_FIELDS, limit: '20' })
+  const res = await fetch(`https://openlibrary.org/search.json?${qs}`, { signal })
+  if (!res.ok) throw new Error('A busca de livros não respondeu. Tente de novo.')
+  const data = (await res.json()) as { docs?: OLDoc[] }
+  const docs = data.docs ?? []
+  // Portuguese editions with a cover first
+  const score = (d: OLDoc) => (d.language?.includes('por') ? 2 : 0) + (d.cover_i ? 1 : 0)
+  return docs.sort((a, b) => score(b) - score(a)).map(olToFound)
+}
+
+async function olSynopsis(found: FoundBook): Promise<string> {
+  if (!found.key.startsWith('ol:/works/')) return ''
+  try {
+    const res = await fetch(`https://openlibrary.org${found.key.slice(3)}.json`)
+    if (!res.ok) return ''
+    const w = (await res.json()) as { description?: string | { value?: string } }
+    const d = typeof w.description === 'string' ? w.description : w.description?.value ?? ''
+    return d.replace(/\r/g, '').split(/\n-{3,}|\(\[source\]/)[0].trim()
+  } catch {
+    return ''
+  }
+}
+
+export async function searchBooks(query: string, signal?: AbortSignal, lang?: string): Promise<FoundBook[]> {
+  const q = query.trim()
+  if (!q) return []
+  const isbn = looksLikeIsbn(q) ? q.replace(/[-\s]/g, '') : ''
+  try {
+    return await googleSearch(isbn ? `isbn:${isbn}` : q, signal, lang)
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e
+    const plain = q.replace(/\b(intitle|inauthor):/g, ' ')
+    return olSearch(isbn ? { isbn } : { q: plain }, signal)
+  }
+}
+/** Looks a book up by ISBN. With expectedTitle, a result whose title does not match is ignored (protects against typos in the ISBN). */
+export async function findByIsbn(isbn: string, expectedTitle?: string): Promise<FoundBook | null> {
   const results = await searchBooks(isbn)
-  return results[0] ?? null
+  const found = results.find((r) => !expectedTitle || titleMatches(r.title, expectedTitle)) ?? null
+  if (found && !found.synopsis) found.synopsis = await olSynopsis(found)
+  return found
 }
 
 const fold = (s: string) =>
@@ -168,15 +251,28 @@ function authorMatches(candidate: string, wanted: string): boolean {
 export async function findBestMatch(title: string, authors: string | null): Promise<FoundBook | null> {
   const author = (authors ?? '').split(',')[0].trim()
   const surname = author.split(/\s+/).pop() ?? ''
-  const queries: [string, string | undefined][] = [
+  const pick = (results: FoundBook[]) => {
+    const good = results.filter((r) => titleMatches(r.title, title) && authorMatches(r.authors, author))
+    return good.find((r) => r.cover_url && r.synopsis) ?? good.find((r) => r.cover_url) ?? good[0] ?? null
+  }
+  const google: [string, string | undefined][] = [
     [`intitle:${title}${surname ? ` inauthor:${surname}` : ''}`, 'pt'],
     [`intitle:${title}${surname ? ` inauthor:${surname}` : ''}`, undefined],
-    [`${title} ${author}`, undefined],
   ]
-  for (const [q, lang] of queries) {
-    const results = await searchBooks(q, undefined, lang)
-    const good = results.filter((r) => titleMatches(r.title, title) && authorMatches(r.authors, author))
-    if (good.length) return good.find((r) => r.cover_url && r.synopsis) ?? good.find((r) => r.cover_url) ?? good[0]
+  try {
+    for (const [q, lang] of google) {
+      const hit = pick(await googleSearch(q, undefined, lang))
+      if (hit) return hit
+    }
+    return null
+  } catch (e) {
+    if (!(e instanceof RateLimitError)) throw e
   }
-  return null
+  // Google refused: try Open Library
+  const params: Record<string, string> = { title }
+  if (author) params.author = surname || author
+  let hit = pick(await olSearch(params))
+  if (!hit && author) hit = pick(await olSearch({ q: `${title} ${author}` }))
+  if (hit && !hit.synopsis) hit.synopsis = await olSynopsis(hit)
+  return hit
 }

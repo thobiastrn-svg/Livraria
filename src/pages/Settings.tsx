@@ -130,7 +130,7 @@ function DataSection() {
     try {
       const n = await enrichBooks(list, (done) => setPhase({ label: 'Buscando capas e sinopses', done, total: list.length }))
       const missing = list.length - n
-      setResult(`${n} livros completados.` + (missing ? ` ${missing} não foram encontrados com segurança; complete esses em Editar.` : ''))
+      setResult(`${n} ${n === 1 ? 'livro completado' : 'livros completados'}.` + (missing ? ` ${missing} ${missing === 1 ? 'não foi encontrado' : 'não foram encontrados'} com segurança; complete em Editar.` : ''))
     } catch (err) {
       setError(
         err instanceof Error && err.name === 'RateLimitError'
@@ -178,7 +178,7 @@ function DataSection() {
         <span>
           Completar dados dos livros
           <span className="block text-[13px] font-normal opacity-85">
-            {incomplete.length ? `${incomplete.length} sem capa ou sinopse · busca na Google Books` : 'Todos os livros estão completos'}
+            {incomplete.length ? `${incomplete.length} sem capa ou sinopse · busca na Google Books e Open Library` : 'Todos os livros estão completos'}
           </span>
         </span>
       </button>
