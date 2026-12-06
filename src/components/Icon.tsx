@@ -1,9 +1,9 @@
 const PATHS = {
-  home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
-  shelf: <path d="M4 4h4v16H4zM10 4h4v16h-4zM15.2 5.6l3.6-1.1 4 14.9-3.6 1.1z" />,
+  home: <path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" />,
+  shelf: <path d="M5 4v16M9 4v16M13 5l4 15M3 20h18" />,
   plus: <path d="M12 5v14M5 12h14" />,
-  note: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
-  chart: <path d="M5 20v-8M11 20V5M17 20v-5M3 20h18" />,
+  note: <path d="M15 4l5 5L9 20H4v-5z" />,
+  chart: <path d="M5 20V10M12 20V4M19 20v-7" />,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="m21 21-4.5-4.5" /></>,
   scan: <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M11 8v8M14 8v8M17 8v8" />,
@@ -23,6 +23,7 @@ const PATHS = {
   logout: <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10" />,
   quote: <path d="M6 8h5v5c0 3-2 5-5 6M14 8h5v5c0 3-2 5-5 6" />,
   check: <path d="m5 12 5 5L20 7" />,
+  bookmark: <path d="M7 3h10v18l-5-4-5 4z" />,
 }
 
 export type IconName = keyof typeof PATHS
@@ -35,7 +36,7 @@ export function Icon({ name, size = 22, className }: { name: IconName; size?: nu
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.8}
+      strokeWidth={1.6}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { bookColors, variantOf } from '../lib/color'
+import { bookColors } from '../lib/color'
 
 interface CoverProps {
   title: string
@@ -14,7 +14,7 @@ interface CoverProps {
 export function Cover({ title, authors, url, spine, width, fontSize, className = '' }: CoverProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const [c1, c2] = bookColors(title, spine)
-  const fs = fontSize ?? (typeof width === 'number' ? Math.max(5, Math.round(width / 7.5)) : 12)
+  const fs = fontSize ?? (typeof width === 'number' ? Math.max(5, Math.round(width / 7)) : 12)
   const style = { width, '--c1': c1, '--c2': c2, '--fs': `${fs}px` } as CSSProperties
   const showImage = url && failedUrl !== url
   return (
@@ -22,7 +22,7 @@ export function Cover({ title, authors, url, spine, width, fontSize, className =
       {showImage ? (
         <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedUrl(url)} />
       ) : (
-        <span className={`gcover v${variantOf(title)}`}>
+        <span className="gcover">
           {fs >= 7 && (
             <>
               <b>{title}</b>

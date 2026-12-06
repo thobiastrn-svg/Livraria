@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
 import { Icon, type IconName } from '../components/Icon'
 import { Chip, Empty, PageTitle, ProgressBar, SearchField, Segmented, Stars } from '../components/ui'
-import { bookColors, hue, variantOf } from '../lib/color'
+import { bookColors, hue, isLight } from '../lib/color'
 import { pct, surname } from '../lib/stats'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, type Book, type Format, type Status } from '../lib/types'
 import { usePref } from '../lib/usePref'
@@ -140,10 +140,10 @@ export function Shelf() {
   return (
     <>
       <PageTitle
-        title="Estante"
-        subtitle={`${books.length} ${books.length === 1 ? 'livro' : 'livros'}${books.some((b) => b.loaned_to) ? ` · ${books.filter((b) => b.loaned_to).length} emprestado` : ''}`}
+        title="A estante"
+        subtitle={`${books.length} ${books.length === 1 ? 'volume' : 'volumes'}${books.some((b) => b.loaned_to) ? ` · ${books.filter((b) => b.loaned_to).length} emprestado` : ''}`}
         right={
-          <div className="flex gap-0.5 rounded-full border border-line p-1">
+          <div className="flex gap-0.5 rounded-full border border-line p-[3px]">
             {viewIcons.map(([v, icon, label]) => (
               <button
                 key={v}
@@ -151,9 +151,9 @@ export function Shelf() {
                 aria-label={label}
                 aria-pressed={view === v}
                 onClick={() => { setView(v); setArranging(false); setLifted(null) }}
-                className={`grid h-9 w-[38px] place-items-center rounded-full ${view === v ? 'bg-accent text-on-accent' : 'text-muted'}`}
+                className={`grid h-[38px] w-[38px] place-items-center rounded-full ${view === v ? 'bg-accent text-on-accent' : 'text-muted'}`}
               >
-                <Icon name={icon} size={20} />
+                <Icon name={icon} size={18} />
               </button>
             ))}
           </div>
@@ -161,13 +161,13 @@ export function Shelf() {
       />
 
       <div className="mt-4 flex">
-        <SearchField value={query} onChange={setQuery} placeholder="Título, autor, categoria ou ISBN" label="Buscar na estante" />
+        <SearchField value={query} onChange={setQuery} placeholder="Procurar título, autor…" label="Buscar na estante" />
       </div>
 
-      <div className="no-scrollbar -mx-4 mt-3.5 flex gap-2 overflow-x-auto px-4">
+      <div className="no-scrollbar -mx-6 mt-3.5 flex gap-2 overflow-x-auto px-6">
         {(['all', ...STATUS_ORDER] as const).map((s) => (
           <Chip key={s} on={status === s} onClick={() => setStatus(s)}>
-            {s === 'all' ? 'Todos' : STATUS_LABEL[s]} <span className="ml-0.5 opacity-60">{counts[s]}</span>
+            {s === 'all' ? 'Todos' : `${STATUS_LABEL[s]} · ${counts[s]}`}
           </Chip>
         ))}
       </div>
@@ -179,13 +179,13 @@ export function Shelf() {
             <button
               type="button"
               onClick={arranging ? finishArranging : startArranging}
-              className={`h-[46px] rounded-full border px-4 text-sm font-medium ${arranging ? 'border-ink bg-ink text-bg' : 'border-line'}`}
+              className={`h-11 rounded-full border px-4 text-[14px] ${arranging ? 'border-ink bg-ink font-semibold text-bg' : 'border-line'}`}
             >
               {arranging ? 'Concluir' : 'Arrumar'}
             </button>
           </div>
           {!arranging && (
-            <div className="no-scrollbar -mx-4 mt-2.5 flex gap-2 overflow-x-auto px-4">
+            <div className="no-scrollbar -mx-6 mt-2.5 flex gap-2 overflow-x-auto px-6">
               {GROUPS.filter((g) => g !== 'custom' || shelves.length > 0).map((g) => (
                 <Chip key={g} subtle on={group === g} onClick={() => setGroup(g)}>{GROUP_LABEL[g]}</Chip>
               ))}
@@ -225,11 +225,11 @@ export function Shelf() {
           )}
           {groups.map(([name, list]) => (
             <section key={name}>
-              <div className="mb-2 mt-6 flex items-baseline justify-between">
-                <h2 className="font-serif text-[18px] italic text-wood-ink">{name}</h2>
-                <span className="text-sm text-muted">{list.length} {list.length === 1 ? 'livro' : 'livros'}</span>
+              <div className="mb-2 mt-[18px] flex items-baseline justify-between">
+                <h2 className="font-serif text-[19px] italic text-wood-ink">{name}</h2>
+                <span className="text-[13px] text-muted">{list.length} {list.length === 1 ? 'livro' : 'livros'}</span>
               </div>
-              <div className={`case ${mode}`}>
+              <div className={`case ${mode === 'spine' ? 'case-spines' : 'case-covers'}`}>
                 {list.map((b) => (mode === 'spine' ? (
                   <SpineSlot key={b.id} book={b} lifted={lifted === b.id} onTap={() => tap(b)} />
                 ) : (
@@ -246,8 +246,8 @@ export function Shelf() {
             </section>
           ))}
           {!arranging && (
-            <p className="mt-3 text-[13px] text-muted">
-              {mode === 'spine' ? 'Cor tirada da capa e espessura pelo número de páginas.' : 'Toque numa capa para abrir o livro.'}
+            <p className="mt-3 text-center text-xs text-muted">
+              {mode === 'spine' ? 'A fita vermelha marca o livro que você está lendo' : 'Toque numa capa para abrir o livro'}
             </p>
           )}
         </>
@@ -291,10 +291,9 @@ function SpineSlot({ book, lifted, onTap }: { book: Book; lifted: boolean; onTap
   const style = { width, '--c1': c1, '--c2': c2 } as CSSProperties
   return (
     <button type="button" onClick={onTap} aria-label={`${book.title}, ${book.authors ?? ''}`} className={`case-slot ${lifted ? 'lifted' : ''}`} style={style}>
-      {book.status === 'lendo' && <i className="ribbon" style={{ bottom: height - 5 }} />}
-      <span className={`spine v${variantOf(book.title)}`} style={{ height }}>
+      {book.status === 'lendo' && <i className="ribbon" style={{ bottom: height - 16 }} />}
+      <span className={`book-spine ${isLight(c1) ? 'light' : ''}`} style={{ height }}>
         <b>{book.title}</b>
-        <small>{surname(book.authors)}</small>
       </span>
     </button>
   )

@@ -72,11 +72,9 @@ export function Layout() {
       <NavLink
         key={t.to}
         to={t.to}
-        className={`flex min-h-[52px] flex-col items-center justify-center gap-1 text-[11px] font-semibold ${on ? 'text-accent' : 'text-muted'}`}
+        className={`flex min-h-[52px] flex-col items-center justify-start gap-[3px] pt-0.5 text-[11px] ${on ? 'font-semibold text-accent' : 'font-medium text-muted'}`}
       >
-        <span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${on ? 'bg-accent-soft' : ''}`}>
-          <Icon name={t.icon} size={20} />
-        </span>
+        <Icon name={t.icon} size={22} />
         <span>{t.label}</span>
       </NavLink>
     )
@@ -85,7 +83,7 @@ export function Layout() {
     <>
       <Sidebar pathname={pathname} />
       <div className="lg:pl-[248px]">
-        <main className="mx-auto max-w-2xl px-4 pb-[120px] lg:max-w-4xl lg:px-10 lg:pb-16 lg:pt-6">
+        <main className="mx-auto max-w-2xl px-6 pb-[120px] lg:max-w-4xl lg:px-10 lg:pb-16 lg:pt-6">
           {loadError && pathname !== '/' && (
             <div className="safe-top mt-3 rounded-lg bg-seal-soft p-4 text-sm text-seal" role="alert">
               <p>{loadError}</p>
@@ -99,12 +97,12 @@ export function Layout() {
         aria-label="Navegação principal"
         className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-md lg:hidden"
       >
-        <div className="mx-auto grid max-w-2xl grid-cols-5 items-center px-1 pt-1">
+        <div className="mx-auto grid max-w-2xl grid-cols-5 items-start px-1 pt-2.5">
           {tab(TABS[0])}
           {tab(TABS[1])}
           <NavLink to="/adicionar" aria-label="Adicionar livro" className="grid place-items-center">
-            <span className="-mt-5 grid h-[54px] w-[54px] place-items-center rounded-full bg-accent text-on-accent shadow-[var(--shadow-lg)] ring-4 ring-bg">
-              <Icon name="plus" size={26} />
+            <span className="-mt-[26px] grid h-14 w-14 place-items-center rounded-full bg-accent text-on-accent shadow-[0_0_0_5px_var(--bg)]">
+              <Icon name="plus" size={24} />
             </span>
           </NavLink>
           {tab(TABS[2])}

@@ -8,10 +8,11 @@ import { Empty, Fleuron, ProgressBar, SectionHead } from '../components/ui'
 import { FORMAT_LABEL } from '../lib/types'
 import { finishedIn, pct, streak } from '../lib/stats'
 import { bookColors } from '../lib/color'
+import { agoPhrase } from '../lib/dates'
 import { applyTheme, isDark } from '../lib/theme'
 
 const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
-const SPINE_H = [18, 22, 16, 20, 19, 21, 17]
+const SPINE_H = [18, 22, 16, 20, 19, 22, 17, 21]
 const MAX_SPINES = 36
 
 export function Home() {
@@ -75,8 +76,8 @@ export function Home() {
       )}
 
       {!loading && !loadError && books.length === 0 && (
-        <section className="exlibris mt-6 p-6 text-center">
-          <p className="font-serif text-[13px] italic text-muted">— Ex libris —</p>
+        <section className="exlibris mt-[22px] p-6 text-center">
+          <p className="font-serif text-[13px] italic text-faint">— Ex libris —</p>
           <h2 className="mt-2 font-serif text-[26px] font-normal">Comece sua estante</h2>
           <p className="mt-1 text-muted">Busque pelo título, autor ou ISBN, ou leia o código de barras do livro. Capa, sinopse e categorias vêm prontas.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -87,75 +88,45 @@ export function Home() {
       )}
 
       {books.length > 0 && (
-        <section className="mt-6 grid gap-3 lg:grid-cols-[1.6fr_1fr] lg:gap-5">
-          <Link to={goal ? '/numeros' : '/ajustes'} className="exlibris block px-5 py-5 text-center" aria-label={goal ? `${done} de ${goal} livros lidos em ${year}` : `${done} livros lidos em ${year}`}>
-            <p className="font-serif text-[13px] italic text-muted">— Ex libris · {year} —</p>
-            <p className="mt-1.5 flex items-baseline justify-center gap-2">
-              <span className="font-serif text-[56px] leading-none">{done}</span>
-              <span className="font-serif text-[20px] text-muted">{goal ? `de ${goal} livros` : done === 1 ? 'livro lido' : 'livros lidos'}</span>
-            </p>
-            {(filled.length > 0 || emptySlots > 0) && (
-              <div className="mx-auto mt-4 w-fit" aria-hidden="true">
-                <div className="flex h-[22px] items-end justify-center gap-[3px] px-1">
-                  {filled.map((b, i) => (
-                    <i key={b.id} className="mini-spine" style={{ height: SPINE_H[i % SPINE_H.length], background: bookColors(b.title, b.spine_color)[0] }} />
-                  ))}
-                  {Array.from({ length: emptySlots }, (_, i) => <i key={`e${i}`} className="mini-spine empty" style={{ height: 20 }} />)}
-                </div>
-                <div className="h-[2px] rounded-[1px] bg-wood" />
+        <Link to={goal ? '/numeros' : '/ajustes'} className="exlibris mt-[22px] block px-5 py-[18px] text-center lg:max-w-xl" aria-label={goal ? `${done} de ${goal} livros lidos em ${year}` : `${done} livros lidos em ${year}`}>
+          <p className="font-serif text-[13px] italic text-faint">— Ex libris · {year} —</p>
+          <p className="mt-1.5 flex items-baseline justify-center gap-2">
+            <span className="font-serif text-[56px] leading-none">{done}</span>
+            <span className="font-serif text-[20px] text-faint">{goal ? `de ${goal} livros` : done === 1 ? 'livro lido' : 'livros lidos'}</span>
+          </p>
+          {(filled.length > 0 || emptySlots > 0) && (
+            <div className="mx-auto mt-3.5 w-fit min-w-[170px]" aria-hidden="true">
+              <div className="flex h-[22px] items-end justify-center gap-[3px]">
+                {filled.map((b, i) => (
+                  <i key={b.id} className="mini-spine" style={{ height: SPINE_H[i % SPINE_H.length], background: bookColors(b.title, b.spine_color)[0] }} />
+                ))}
+                {Array.from({ length: emptySlots }, (_, i) => <i key={`e${i}`} className="mini-spine empty" style={{ height: 20 }} />)}
               </div>
-            )}
-            <p className="mt-3 text-[13px] text-muted">
-              {goal
-                ? done >= goal
-                  ? 'Prateleira do ano completa. Que ano de leituras!'
-                  : `Faltam ${goal - done} ${goal - done === 1 ? 'lombada' : 'lombadas'} para completar a prateleira do ano`
-                : 'Toque para definir uma meta de leitura'}
-            </p>
-          </Link>
-
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
-            <div className="rounded-lg bg-surface p-4">
-              <p className="eyebrow">Páginas em {year}</p>
-              <p className="mt-2 font-serif text-[28px] leading-none">{pagesYear.toLocaleString('pt-BR')}</p>
-              {missingPages > 0 && (
-                <p className="mt-2 text-xs leading-snug text-muted">{missingPages} {missingPages === 1 ? 'livro lido está' : 'livros lidos estão'} sem nº de páginas</p>
-              )}
+              <div className="h-[2px] rounded-[1px] bg-wood-ink" />
             </div>
-            <div className="rounded-lg bg-surface p-4">
-              <p className="eyebrow">Sequência</p>
-              <p className="mt-2 flex items-baseline gap-1.5 font-serif text-[28px] leading-none">
-                {st.count}<span className="font-sans text-[13px] text-muted">{st.count === 1 ? 'dia' : 'dias'}</span>
-              </p>
-              <div className="mt-2.5 flex justify-between">
-                {st.last7.map((on, i) => {
-                  const d = new Date(now)
-                  d.setDate(now.getDate() - 6 + i)
-                  return (
-                    <span key={i} className="grid justify-items-center gap-1 text-[10px] font-semibold text-faint">
-                      <i className={`block h-2.5 w-2.5 rounded-full ${on ? 'bg-seal' : 'border border-line-strong'}`} />
-                      {WEEKDAYS[d.getDay()]}
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        </section>
+          )}
+          <p className="mt-2.5 text-[13px] text-muted">
+            {goal
+              ? done >= goal
+                ? 'Prateleira do ano completa. Que ano de leituras!'
+                : `Faltam ${goal - done} ${goal - done === 1 ? 'lombada' : 'lombadas'} para completar a prateleira do ano`
+              : 'Toque para definir uma meta de leitura'}
+          </p>
+        </Link>
       )}
 
       {reading.length > 0 && (
-        <section className="mt-8">
+        <section className="mt-[22px]">
           <SectionHead chapter={++chapter} title="Lendo agora" />
           <div className="grid gap-4 lg:grid-cols-2">
             {reading.map((b) => (
-              <Link key={b.id} to={`/livro/${b.id}`} className="flex items-center gap-4">
+              <Link key={b.id} to={`/livro/${b.id}`} className="flex items-stretch gap-4">
                 <span className="relative flex-none">
-                  <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={68} className="shadow-[var(--shadow-md)]" />
+                  <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={84} className="shadow-[0_6px_14px_rgba(60,40,20,.22)]" />
                   <i className="bookmark" />
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="font-serif text-[19px] leading-tight">{b.title}</span>
+                <span className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+                  <span className="font-serif text-[19px] leading-[1.15]">{b.title}</span>
                   <span className="truncate text-[13px] text-muted">{[b.authors, FORMAT_LABEL[b.format].toLowerCase()].filter(Boolean).join(' · ')}</span>
                   {b.pages ? (
                     <>
@@ -173,19 +144,49 @@ export function Home() {
       )}
 
       {quote && quoteBook && (
-        <Link to={`/livro/${quoteBook.id}`} className="mt-7 block rounded-lg bg-surface2 px-5 py-4">
-          <p className="dropcap whitespace-pre-line font-serif text-[17px] italic leading-[1.45]">{quote.content}</p>
-          <p className="mt-2.5 text-xs tracking-[.03em] text-muted">
-            — {quoteBook.title}{quote.page != null ? `, p. ${quote.page}` : ''}
+        <Link to={`/livro/${quoteBook.id}`} className="mt-[22px] block rounded-[4px] bg-surface2 px-[18px] py-4">
+          <p className="dropcap whitespace-pre-line font-serif text-[17px] italic leading-[1.4]">{quote.content}</p>
+          <p className="mt-2.5 text-xs tracking-[.04em] text-muted">
+            — {quoteBook.title}{quote.page != null ? `, p. ${quote.page}` : ''} · {agoPhrase(quote.created_at)}
           </p>
         </Link>
+      )}
+
+      {books.length > 0 && (
+        <section className="mt-8 grid grid-cols-2 gap-3 lg:max-w-xl">
+          <div className="rounded-lg bg-surface p-4">
+            <p className="eyebrow">Páginas em {year}</p>
+            <p className="mt-2 font-serif text-[28px] leading-none">{pagesYear.toLocaleString('pt-BR')}</p>
+            {missingPages > 0 && (
+              <p className="mt-2 text-xs leading-snug text-muted">{missingPages} {missingPages === 1 ? 'livro lido está' : 'livros lidos estão'} sem nº de páginas</p>
+            )}
+          </div>
+          <div className="rounded-lg bg-surface p-4">
+            <p className="eyebrow">Sequência</p>
+            <p className="mt-2 flex items-baseline gap-1.5 font-serif text-[28px] leading-none">
+              {st.count}<span className="font-sans text-[13px] text-muted">{st.count === 1 ? 'dia' : 'dias'}</span>
+            </p>
+            <div className="mt-2.5 flex justify-between">
+              {st.last7.map((on, i) => {
+                const d = new Date(now)
+                d.setDate(now.getDate() - 6 + i)
+                return (
+                  <span key={i} className="grid justify-items-center gap-1 text-[10px] font-semibold text-faint">
+                    <i className={`block h-2.5 w-2.5 rounded-full ${on ? 'bg-seal' : 'border border-line-strong'}`} />
+                    {WEEKDAYS[d.getDay()]}
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        </section>
       )}
 
       <div className="lg:grid lg:grid-cols-2 lg:gap-8">
         {queue.length > 0 && (
           <section className="mt-8">
-            <SectionHead chapter={++chapter} title="Na fila" action={<Link to="/estante?status=quero_ler" className="py-1.5 text-sm font-semibold text-accent">Ver lista</Link>} />
-            <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:px-0">
+            <SectionHead chapter={++chapter} title="Na fila" action={<Link to="/estante?status=quero_ler" className="py-1.5 text-[13px] font-semibold text-accent">Estante</Link>} />
+            <div className="no-scrollbar -mx-6 flex snap-x gap-3 overflow-x-auto px-6 pb-2 lg:mx-0 lg:px-0">
               {queue.slice(0, 12).map((b) => (
                 <Link key={b.id} to={`/livro/${b.id}`} aria-label={b.title} className="w-[84px] flex-none snap-start">
                   <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={84} />
@@ -197,7 +198,7 @@ export function Home() {
 
         {recentNotes.length > 0 && (
           <section className="mt-8">
-            <SectionHead chapter={++chapter} title="Anotações" action={<Link to="/notas" className="py-1.5 text-sm font-semibold text-accent">Ver todas</Link>} />
+            <SectionHead chapter={++chapter} title="Anotações" action={<Link to="/notas" className="py-1.5 text-[13px] font-semibold text-accent">Ver todas</Link>} />
             <div>
               {recentNotes.map((n) => {
                 const b = bookById.get(n.book_id)

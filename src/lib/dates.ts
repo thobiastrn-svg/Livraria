@@ -39,3 +39,21 @@ export function yearOf(iso: string | null | undefined): number | null {
 export function monthOf(iso: string): number {
   return Number(iso.slice(5, 7)) - 1
 }
+
+/** Short relative age: "hoje", "ontem", "2 dias", "3 sem.", "2 meses", "1 ano". */
+export function ago(iso: string): string {
+  const n = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000))
+  if (n === 0) return 'hoje'
+  if (n === 1) return 'ontem'
+  if (n < 7) return `${n} dias`
+  if (n < 30) return `${Math.floor(n / 7)} sem.`
+  if (n < 365) { const m = Math.floor(n / 30); return m === 1 ? '1 mês' : `${m} meses` }
+  const y = Math.floor(n / 365)
+  return y === 1 ? '1 ano' : `${y} anos`
+}
+
+/** "há 2 dias", "hoje", "ontem". */
+export function agoPhrase(iso: string): string {
+  const a = ago(iso)
+  return a === 'hoje' || a === 'ontem' ? a : `há ${a}`
+}

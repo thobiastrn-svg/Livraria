@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { fmtDate } from '../lib/dates'
+import { ago } from '../lib/dates'
 import type { Book, Note } from '../lib/types'
 import { Icon } from './Icon'
 
@@ -9,13 +9,13 @@ export function NoteItem({ note, book, onDelete, onEdit }: { note: Note; book?: 
   const margin = (
     <div className="pt-1 text-right">
       <p className="font-serif text-[13px] text-seal">{note.page != null ? `p. ${note.page}` : '—'}</p>
-      <p className="mt-0.5 text-[11px] leading-tight text-muted">{fmtDate(note.created_at)}</p>
+      <p className="mt-0.5 text-[11px] leading-tight text-muted">{ago(note.created_at)}</p>
     </div>
   )
   const text = isQuote ? (
     <p className="whitespace-pre-wrap font-serif text-[17px] italic leading-[1.45]">“{note.content}”</p>
   ) : (
-    <p className="whitespace-pre-wrap text-[15px] leading-normal">{note.content}</p>
+    <p className="whitespace-pre-wrap text-[15px] leading-normal text-ink/90">{note.content}</p>
   )
   const actions = (onEdit || onDelete) && (
     <div className="-mr-2 flex flex-none items-start">
@@ -35,15 +35,15 @@ export function NoteItem({ note, book, onDelete, onEdit }: { note: Note; book?: 
     <div className="flex gap-2 border-l border-line-strong pl-3.5">
       <div className="min-w-0 flex-1">
         {text}
-        <p className="mt-1.5 text-xs uppercase tracking-[.05em] text-muted">
-          {book ? book.title : isQuote ? 'Citação' : 'Anotação'}
-          {book && !isQuote ? <span className="normal-case tracking-normal"> · anotação</span> : null}
+        <p className="mt-2 text-xs tracking-[.03em] text-muted">
+          <span className="uppercase">{book ? book.title : isQuote ? 'Citação' : 'Pensamento'}</span>
+          {book && !isQuote ? ' · pensamento' : null}
         </p>
       </div>
       {actions}
     </div>
   )
-  const cls = 'grid grid-cols-[48px_minmax(0,1fr)] gap-3 py-3.5'
+  const cls = 'grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 py-[9px]'
   if (book) {
     return (
       <Link to={`/livro/${book.id}`} className={cls}>

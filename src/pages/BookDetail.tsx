@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
-import { Chip, Empty, IconButton, ProgressBar, SectionHead, Segmented, Stars } from '../components/ui'
+import { Chip, Empty, IconButton, ProgressBar, SectionHead, Segmented } from '../components/ui'
 import { daysBetween, fmtDate, today } from '../lib/dates'
 import { pct } from '../lib/stats'
 import { FORMAT_LABEL, STATUS_LABEL, STATUS_ORDER, type Note, type NoteKind } from '../lib/types'
@@ -27,6 +27,7 @@ export function BookDetail() {
   const [loanName, setLoanName] = useState('')
   const [pageInput, setPageInput] = useState<string | null>(null)
   const [findingSyn, setFindingSyn] = useState(false)
+  const [showProgress, setShowProgress] = useState(false)
 
   if (!book) {
     return (
@@ -97,38 +98,80 @@ export function BookDetail() {
   }
 
   const list = tab === 'citacao' ? quotes : plain
+  const meta = [book.authors, book.publisher, book.published_year].filter(Boolean).join(' · ')
+  const shelfNames = shelves.filter((s) => bookShelfIds.has(s.id)).map((s) => s.name)
+  const short = (d: string) => fmtDate(d).replace(` ${new Date().getFullYear()}`, '')
+  const statusSub =
+    book.status === 'lendo' ? (book.start_date ? `desde ${short(book.start_date)}` : 'agora')
+    : book.status === 'lido' ? (book.end_date ? `em ${short(book.end_date)}` : 'concluído')
+    : book.status === 'quero_ler' ? 'na fila' : 'pausado'
 
   return (
     <>
-      <div
-        className="safe-top -mx-4 grid justify-items-center bg-surface2 px-4 pb-6 lg:mx-0 lg:rounded-lg"
-      >
-        <div className="mb-2 flex w-full justify-between">
-          <IconButton icon="back" label="Voltar" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/estante'))} />
-          <Link to={`/livro/${book.id}/editar`} aria-label="Editar livro" className="grid h-11 w-11 place-items-center rounded-full border border-line bg-surface">
-            <Icon name="edit" />
-          </Link>
+      <div className="safe-top -mx-6 grid justify-items-center gap-4 bg-surface2 px-5 pb-[26px] lg:mx-0 lg:rounded-lg">
+        <div className="flex w-full justify-between">
+          <button type="button" aria-label="Voltar" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/estante'))} className="grid h-11 w-11 place-items-center rounded-full bg-bg text-ink">
+            <Icon name="back" size={20} />
+          </button>
+          <Link to={`/livro/${book.id}/editar`} className="flex h-11 items-center rounded-full bg-bg px-4 text-sm font-semibold">Editar</Link>
         </div>
         <span className="relative">
-          <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={140} className="shadow-[var(--shadow-lg)]" />
+          <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={132} className="shadow-[0_14px_28px_rgba(60,40,20,.3)]" />
           {book.status === 'lendo' && <i className="bookmark" />}
         </span>
+        <div className="text-center">
+          <h1 className="font-serif text-[26px] font-normal leading-[1.15]">{book.title}</h1>
+          {meta && <p className="mt-1 text-sm text-muted">{meta}</p>}
+        </div>
       </div>
 
-      <div className="mt-4 grid justify-items-center gap-1 text-center">
-        <h1 className="font-serif text-[28px] font-normal leading-tight">{book.title}</h1>
-        {book.authors && <p className="text-muted">{book.authors}</p>}
-        <Stars value={book.rating} onChange={(v) => data.updateBook(book.id, { rating: v })} />
+      <div className="mt-5 grid grid-cols-3 border-y border-line py-3 text-center">
+        <div>
+          <p className="font-serif text-[20px]">{book.pages ? `p. ${book.current_page}` : '—'}</p>
+          <p className="text-xs text-muted">{book.pages ? `de ${book.pages}` : 'sem nº de páginas'}</p>
+        </div>
+        <div className="border-x border-line">
+          <p className={`font-serif text-[20px] ${book.status === 'lendo' ? 'text-accent' : ''}`}>{STATUS_LABEL[book.status]}</p>
+          <p className="text-xs text-muted">{statusSub}</p>
+        </div>
+        <div>
+          <div role="radiogroup" aria-label="Sua nota" className="flex justify-center">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <button
+                key={i}
+                type="button"
+                role="radio"
+                aria-checked={i === (book.rating ?? 0)}
+                aria-label={`${i} ${i > 1 ? 'estrelas' : 'estrela'}`}
+                onClick={() => data.updateBook(book.id, { rating: i === book.rating ? null : i })}
+                className="h-[30px] w-[19px] font-serif text-[20px] leading-none text-gold"
+              >
+                {i <= (book.rating ?? 0) ? '★' : '☆'}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted">sua nota</p>
+        </div>
       </div>
 
-      <Segmented
-        className="mt-4"
-        value={book.status}
-        onChange={(s) => data.changeStatus(book, s)}
-        options={STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]])}
-      />
+      {book.status !== 'lido' && (
+        <button
+          type="button"
+          onClick={async () => {
+            if (book.status === 'quero_ler') {
+              await data.changeStatus(book, 'lendo')
+              setShowProgress(true)
+            } else setShowProgress((v) => !v)
+          }}
+          aria-expanded={showProgress}
+          className="mt-[18px] flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-on-accent"
+        >
+          <Icon name="bookmark" size={18} />
+          {book.status === 'quero_ler' ? 'Começar a ler' : 'Marcar página de hoje'}
+        </button>
+      )}
 
-      {book.status !== 'quero_ler' && (
+      {showProgress && book.status !== 'quero_ler' && (
         <div className="mt-3 rounded-lg bg-surface p-4">
           {book.pages ? (
             <>
@@ -165,34 +208,11 @@ export function BookDetail() {
         </div>
       )}
 
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        <label className="grid gap-1 text-[13px] font-medium text-muted">
-          Início
-          <input className="field" type="date" value={book.start_date ?? ''} onChange={(e) => data.updateBook(book.id, { start_date: e.target.value || null })} />
-        </label>
-        <label className="grid gap-1 text-[13px] font-medium text-muted">
-          Término
-          <input className="field" type="date" value={book.end_date ?? ''} onChange={(e) => data.updateBook(book.id, { end_date: e.target.value || null })} />
-        </label>
-      </div>
-      {days > 0 && (
-        <p className="mt-2 text-[13px] text-muted">
-          Lido em {days} {days === 1 ? 'dia' : 'dias'}{book.pages ? `, cerca de ${Math.round(book.pages / days)} páginas por dia` : ''}
-        </p>
-      )}
-
-      {(book.categories.length > 0 || book.format) && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {book.categories.map((c) => <Chip key={c}>{c}</Chip>)}
-          <Chip>{FORMAT_LABEL[book.format]}</Chip>
-        </div>
-      )}
-
-      <section className="mt-7">
-        <SectionHead title="Sinopse" />
+      <section className="mt-[18px]">
+        <SectionHead title="Sinopse" size={20} />
         {book.synopsis ? (
           <>
-            <p className={`dropcap whitespace-pre-line font-serif text-[16px] leading-[1.6] ${openSyn ? '' : 'line-clamp-4'}`}>{book.synopsis}</p>
+            <p className={`dropcap dropcap-lg whitespace-pre-line font-serif text-[15px] leading-[1.55] ${openSyn ? '' : 'line-clamp-4'}`}>{book.synopsis}</p>
             <button type="button" onClick={() => setOpenSyn(!openSyn)} className="py-1.5 text-sm font-semibold text-accent">
               {openSyn ? 'Ler menos' : 'Ler mais'}
             </button>
@@ -227,7 +247,41 @@ export function BookDetail() {
         )}
       </section>
 
-      <div className="mt-6 flex gap-5 border-b border-line" role="tablist">
+      {(book.categories.length > 0 || shelfNames.length > 0) && (
+        <div className="mt-[18px] flex flex-wrap gap-2">
+          {book.categories.map((c) => (
+            <span key={c} className="inline-flex h-[30px] items-center rounded-full bg-surface2 px-3 text-[13px]">{c}</span>
+          ))}
+          {shelfNames.map((n) => (
+            <span key={n} className="inline-flex h-[30px] items-center rounded-full border border-dashed border-gold px-3 text-[13px] text-wood-ink">Prateleira: {n}</span>
+          ))}
+        </div>
+      )}
+
+      <section className="mt-8">
+        <SectionHead title="Leitura" size={20} />
+        <Segmented
+          value={book.status}
+          onChange={(s) => data.changeStatus(book, s)}
+          options={STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]])}
+        />
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <label className="grid gap-1 text-[13px] font-medium text-muted">
+            Início
+            <input className="field" type="date" value={book.start_date ?? ''} onChange={(e) => data.updateBook(book.id, { start_date: e.target.value || null })} />
+          </label>
+          <label className="grid gap-1 text-[13px] font-medium text-muted">
+            Término
+            <input className="field" type="date" value={book.end_date ?? ''} onChange={(e) => data.updateBook(book.id, { end_date: e.target.value || null })} />
+          </label>
+        </div>
+        <p className="mt-2 text-[13px] text-muted">
+          {FORMAT_LABEL[book.format]}
+          {days > 0 && ` · lido em ${days} ${days === 1 ? 'dia' : 'dias'}${book.pages ? `, cerca de ${Math.round(book.pages / days)} páginas por dia` : ''}`}
+        </p>
+      </section>
+
+      <div className="mt-8 flex gap-5 border-b border-line" role="tablist">
         {([['nota', `Anotações ${plain.length}`], ['citacao', `Citações ${quotes.length}`], ['info', 'Detalhes']] as [Tab, string][]).map(([k, label]) => (
           <button
             key={k}

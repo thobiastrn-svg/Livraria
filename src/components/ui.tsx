@@ -63,7 +63,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   className?: string
 }) {
   return (
-    <div className={`grid auto-cols-fr grid-flow-col rounded-full border border-line p-1 ${className}`}>
+    <div className={`grid auto-cols-fr grid-flow-col rounded-full border border-line p-[3px] ${className}`}>
       {options.map(([k, label]) => (
         <button
           key={k}
@@ -81,7 +81,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
 
 export function Chip({ on, onClick, children, subtle }: { on?: boolean; onClick?: () => void; children: ReactNode; subtle?: boolean }) {
   const base = 'flex-none whitespace-nowrap rounded-full border transition-colors'
-  const size = subtle ? 'h-8 px-3 text-[13px]' : 'h-9 px-3.5 text-sm'
+  const size = subtle ? 'h-8 px-3 text-[13px]' : 'h-[34px] px-3.5 text-[13px]'
   const look = on
     ? 'border-ink bg-ink font-semibold text-bg'
     : subtle ? 'border-line text-muted' : 'border-line-strong text-ink'
@@ -134,11 +134,11 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 
 /** Section heading styled as a book chapter: "Cap. II  Title ......" */
-export function SectionHead({ title, action, chapter }: { title: string; action?: ReactNode; chapter?: number }) {
+export function SectionHead({ title, action, chapter, size = 22 }: { title: string; action?: ReactNode; chapter?: number; size?: number }) {
   return (
     <div className="mb-3 flex items-baseline gap-2.5">
       {chapter ? <span className="font-serif text-[13px] tracking-[.08em] text-seal">CAP. {ROMAN[chapter - 1] ?? chapter}</span> : null}
-      <h2 className="font-serif text-[22px] font-normal leading-tight">{title}</h2>
+      <h2 className="font-serif font-normal leading-tight" style={{ fontSize: size }}>{title}</h2>
       <span className="chapter-rule" aria-hidden="true" />
       {action}
     </div>
