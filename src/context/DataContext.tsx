@@ -3,6 +3,8 @@ import { db } from '../lib/supabase'
 import { extractSpineColor } from '../lib/color'
 import { today } from '../lib/dates'
 import { RateLimitError, findBestMatch, findByIsbn } from '../lib/googleBooks'
+import { celebrate } from '../lib/celebrate'
+import { bookColors } from '../lib/color'
 import type { Book, BookInput, BookShelf, Goal, Note, NoteKind, ReadingDay, ReadingLog, Shelf, Status } from '../lib/types'
 import { useAuth } from './AuthContext'
 import { useToast } from './ToastContext'
@@ -169,9 +171,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (error) { fail('Não foi possível salvar', error); return null }
     const b = data as Book
     replaceBook(b)
+    if (b.status === 'lido' && before && before.status !== 'lido') {
+      celebrate({ kind: 'close', title: b.title, color: bookColors(b.title, b.spine_color)[0] })
+      const year = new Date().getFullYear()
+      const target = goals.find((g) => g.year === year)?.target
+      if (target && b.end_date?.startsWith(String(year))) {
+        const done = books.filter((x) => x.id !== b.id && x.status === 'lido' && x.end_date?.startsWith(String(year))).length + 1
+        if (done === target) celebrate({ kind: 'goal', done, goal: target, year })
+      }
+    }
     if ('cover_url' in patch && b.cover_url && b.cover_url !== before?.cover_url) void fillSpineColor(b)
     return b
-  }, [books, fail, fillSpineColor])
+  }, [books, goals, fail, fillSpineColor])
 
   const api = useMemo<DataApi>(() => ({
     loading, loadError, books, notes, shelves, links, goals, days, logs, reload, updateBook,
@@ -209,6 +220,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const saved = await updateBook(book.id, patch)
       if (!saved) return null
       if (p > book.current_page) {
+        if (!book.pages || p < book.pages) celebrate({ kind: 'page', page: p, total: book.pages })
         void recordDay(p - book.current_page)
         const { data, error } = await db().from('reading_log').insert({ book_id: book.id, day: today(), from_page: book.current_page, to_page: p }).select().single()
         if (error) console.error(error)

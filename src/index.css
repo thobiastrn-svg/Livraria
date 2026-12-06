@@ -283,3 +283,43 @@ details[open] > summary::after { content: "−"; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet-scrim, .sheet-panel { animation: none; } }
+
+/* ---------- Reactions to the reader's gestures ---------- */
+.celebrate { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; pointer-events: none; animation: cel-fade var(--cel-d, 1.5s) ease-in-out both; }
+.celebrate-close { --cel-d: 2.3s; }
+.celebrate-goal { --cel-d: 3.4s; }
+.celebrate-card { min-width: 260px; padding: 22px 26px 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-lg); color: var(--ink); }
+@keyframes cel-fade { 0% { opacity: 0; transform: translateY(10px) scale(.97); } 12% { opacity: 1; transform: none; } 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
+
+/* a page turning, the ribbon resting on the new spread */
+.pt-book { position: relative; width: 200px; height: 110px; margin: 0 auto; perspective: 600px; }
+.pt-leaf, .pt-turning { position: absolute; top: 0; width: 100px; height: 110px; }
+.pt-leaf { background: repeating-linear-gradient(0deg, var(--page-new) 0 9px, var(--page-new-edge) 9px 10px); border: 1px solid var(--line-strong); }
+.pt-left { left: 0; border-radius: 4px 0 0 4px; }
+.pt-right { left: 100px; border-radius: 0 4px 4px 0; }
+.pt-turning { left: 100px; transform-origin: left center; transform-style: preserve-3d; animation: pt-turn 1.1s .15s cubic-bezier(.45, .05, .35, 1) both; }
+.pt-front, .pt-back { position: absolute; inset: 0; backface-visibility: hidden; border: 1px solid var(--line-strong); }
+.pt-front { background: linear-gradient(90deg, var(--page-new-edge), var(--page-new) 30%); border-radius: 0 4px 4px 0; }
+.pt-back { background: var(--page-old); transform: rotateY(180deg); border-radius: 4px 0 0 4px; }
+.pt-ribbon { position: absolute; left: 95px; top: -6px; width: 10px; height: 128px; background: #8c2f2b; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 94%, 0 100%); transform-origin: top center; animation: pt-ribbon 1.3s .1s ease-in-out both; }
+@keyframes pt-turn { from { transform: rotateY(0); } to { transform: rotateY(-180deg); } }
+@keyframes pt-ribbon { 0% { transform: rotate(0); } 45% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } 100% { transform: rotate(0); } }
+
+/* the finished book's spine slides down onto the shelf */
+.cb-shelf { position: relative; width: 220px; height: 130px; margin: 0 auto; }
+.cb-books { position: absolute; left: 30px; bottom: 9px; display: flex; align-items: flex-end; gap: 3px; }
+.cb-books > i { display: block; border-radius: 2px 2px 0 0; }
+.cb-new { width: 26px; height: 104px; display: flex !important; align-items: center; justify-content: center; overflow: hidden; color: #f4eee3; box-shadow: inset 3px 0 0 rgba(0,0,0,.18); animation: cb-slide 1s .2s cubic-bezier(.3, 1.35, .5, 1) both; }
+.cb-new b { writing-mode: vertical-rl; font: 600 9px var(--font-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 92px; }
+.cb-plank { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; border-radius: 1px; background: var(--wood); }
+.cb-fim { position: absolute; right: 2px; top: 0; font: italic 400 24px var(--font-serif); color: var(--seal); animation: cel-pop .6s 1s ease-out both; }
+@keyframes cb-slide { from { transform: translateY(-150px); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes cel-pop { from { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } to { transform: none; opacity: 1; } }
+
+/* goal reached: paper scraps and fleurons over the ex libris */
+.gl-seal { animation: cel-pop .7s .1s ease-out both; }
+.gl-bit { position: absolute; left: 50%; top: 50%; border: 1px solid rgba(0,0,0,.06); animation: gl-burst 2.6s .15s cubic-bezier(.15, .8, .3, 1) both; }
+@keyframes gl-burst { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 8% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { .celebrate { display: none; } }
+.gl-fleuron { border: 0; font-size: 20px; line-height: 1; font-variant-emoji: text; }

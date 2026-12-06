@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from './Icon'
+import { Celebrations } from './Celebrations'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 
@@ -91,6 +92,7 @@ export function Layout() {
             </div>
           )}
           <Outlet />
+          <Celebrations />
         </main>
       </div>
       <nav
