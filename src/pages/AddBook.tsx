@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { BarcodeScanner } from '../components/BarcodeScanner'
 import { BookForm } from '../components/BookForm'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
+import { NotesEditor } from '../components/NotesEditor'
 import { BackHeader, Empty, IconButton, PageTitle, SearchField } from '../components/ui'
 import { looksLikeIsbn, searchBooks, type FoundBook } from '../lib/googleBooks'
 import { emptyBook, type Book, type BookInput } from '../lib/types'
@@ -147,14 +148,27 @@ export function AddBook() {
 
 export function EditBook() {
   const { id } = useParams()
-  const { books, links, updateBook, toggleShelf } = useData()
+  const [params] = useSearchParams()
+  const { books, links, updateBook, toggleShelf, setProgress, deleteBook } = useData()
   const navigate = useNavigate()
   const toast = useToast()
   const book = books.find((b) => b.id === id)
+  const focus = params.get('foco')
+
+  useEffect(() => {
+    if (!book) return
+    const target = focus === 'progresso' ? document.getElementById('pagina-atual') : focus === 'anotacoes' ? document.getElementById('anotacoes') : null
+    if (!target) return
+    target.scrollIntoView({ block: 'center' })
+    if (target instanceof HTMLInputElement) target.focus()
+  }, [focus, book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!book) return <Empty>Livro não encontrado.</Empty>
   const current = links.filter((l) => l.book_id === book.id).map((l) => l.shelf_id)
 
   const save = async (input: BookInput, shelfIds: string[]) => {
+    // moving the current page forward counts as reading today (keeps the streak and pages per day)
+    if (input.current_page > book.current_page) await setProgress(book, input.current_page)
     const saved = await updateBook(book.id, input)
     if (!saved) return
     const toggles = [...shelfIds.filter((s) => !current.includes(s)), ...current.filter((s) => !shelfIds.includes(s))]
@@ -163,11 +177,23 @@ export function EditBook() {
     navigate(-1)
   }
 
+  const remove = async () => {
+    if (!window.confirm(`Excluir "${book.title}" e todas as anotações dele? Isso não pode ser desfeito.`)) return
+    if (await deleteBook(book.id)) {
+      toast('Livro excluído')
+      navigate('/estante', { replace: true })
+    }
+  }
+
   const { id: _id, user_id: _u, created_at: _c, updated_at: _up, ...input } = book
   return (
     <>
       <BackHeader title="Editar livro" />
       <BookForm initial={input} initialShelves={current} submitLabel="Salvar alterações" onSubmit={save} />
+      <NotesEditor book={book} />
+      <button type="button" onClick={remove} className="mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-full font-semibold text-seal">
+        <Icon name="trash" size={18} /> Excluir livro
+      </button>
     </>
   )
 }

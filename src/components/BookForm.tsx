@@ -91,7 +91,7 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
         </Field>
         {showProgress ? (
           <Field label="Página atual">
-            <input className="field" type="number" inputMode="numeric" min={0} value={b.current_page || ''} onChange={(e) => set('current_page', num(e.target.value) ?? 0)} />
+            <input id="pagina-atual" className="field" type="number" inputMode="numeric" min={0} value={b.current_page || ''} onChange={(e) => set('current_page', num(e.target.value) ?? 0)} />
           </Field>
         ) : <div />}
         {b.status !== 'quero_ler' && (

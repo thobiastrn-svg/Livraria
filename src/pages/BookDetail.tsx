@@ -5,10 +5,9 @@ import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
-import { Chip, Empty, IconButton, ProgressBar, SectionHead, Segmented } from '../components/ui'
+import { Empty, IconButton, SectionHead } from '../components/ui'
 import { daysBetween, fmtDate, today } from '../lib/dates'
-import { pct } from '../lib/stats'
-import { FORMAT_LABEL, STATUS_LABEL, STATUS_ORDER, type Note, type NoteKind } from '../lib/types'
+import { FORMAT_LABEL, STATUS_LABEL } from '../lib/types'
 
 type Tab = 'nota' | 'citacao' | 'info'
 
@@ -21,13 +20,7 @@ export function BookDetail() {
   const book = books.find((b) => b.id === id)
   const [tab, setTab] = useState<Tab>('nota')
   const [openSyn, setOpenSyn] = useState(false)
-  const [draft, setDraft] = useState('')
-  const [draftPage, setDraftPage] = useState('')
-  const [editing, setEditing] = useState<Note | null>(null)
   const [loanName, setLoanName] = useState('')
-  const [pageInput, setPageInput] = useState<string | null>(null)
-  const [findingSyn, setFindingSyn] = useState(false)
-  const [showProgress, setShowProgress] = useState(false)
 
   if (!book) {
     return (
@@ -43,50 +36,6 @@ export function BookDetail() {
   const quotes = bookNotes.filter((n) => n.kind === 'citacao')
   const bookShelfIds = new Set(links.filter((l) => l.book_id === book.id).map((l) => l.shelf_id))
   const days = book.start_date && book.end_date && book.end_date >= book.start_date ? daysBetween(book.start_date, book.end_date) : 0
-
-  const step = async (delta: number) => data.setProgress(book, book.current_page + delta)
-
-  const commitPage = async () => {
-    if (pageInput == null) return
-    const v = parseInt(pageInput, 10)
-    setPageInput(null)
-    if (Number.isFinite(v)) await data.setProgress(book, v)
-  }
-
-  const saveNote = async () => {
-    const text = draft.trim()
-    if (!text) return toast('Escreva algo antes de salvar.')
-    const page = draftPage === '' ? null : parseInt(draftPage, 10) || null
-    const ok = editing
-      ? await data.updateNote(editing.id, text, page)
-      : await data.addNote(book.id, tab as NoteKind, text, page)
-    if (ok) {
-      toast(editing ? 'Alterações salvas' : tab === 'citacao' ? 'Citação salva' : 'Anotação salva')
-      setDraft('')
-      setDraftPage('')
-      setEditing(null)
-    }
-  }
-
-  const startEdit = (n: Note) => {
-    setEditing(n)
-    setDraft(n.content)
-    setDraftPage(n.page != null ? String(n.page) : '')
-  }
-
-  const removeNote = async (n: Note) => {
-    if (!window.confirm(n.kind === 'citacao' ? 'Excluir esta citação?' : 'Excluir esta anotação?')) return
-    await data.deleteNote(n.id)
-    if (editing?.id === n.id) { setEditing(null); setDraft(''); setDraftPage('') }
-  }
-
-  const removeBook = async () => {
-    if (!window.confirm(`Excluir "${book.title}" e todas as anotações dele? Isso não pode ser desfeito.`)) return
-    if (await data.deleteBook(book.id)) {
-      toast('Livro excluído')
-      navigate('/estante', { replace: true })
-    }
-  }
 
   const lend = async () => {
     const name = loanName.trim()
@@ -135,77 +84,21 @@ export function BookDetail() {
           <p className="text-xs text-muted">{statusSub}</p>
         </div>
         <div>
-          <div role="radiogroup" aria-label="Sua nota" className="flex justify-center">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <button
-                key={i}
-                type="button"
-                role="radio"
-                aria-checked={i === (book.rating ?? 0)}
-                aria-label={`${i} ${i > 1 ? 'estrelas' : 'estrela'}`}
-                onClick={() => data.updateBook(book.id, { rating: i === book.rating ? null : i })}
-                className="h-[30px] w-[19px] font-serif text-[20px] leading-none text-gold"
-              >
-                {i <= (book.rating ?? 0) ? '★' : '☆'}
-              </button>
-            ))}
-          </div>
+          <p className="h-[30px] font-serif text-[20px] leading-[30px] tracking-[1px] text-gold" aria-label={book.rating ? `Nota ${book.rating} de 5` : 'Sem nota'}>
+            {book.rating ? '★'.repeat(book.rating) + '☆'.repeat(5 - book.rating) : '☆☆☆☆☆'}
+          </p>
           <p className="text-xs text-muted">sua nota</p>
         </div>
       </div>
 
-      {book.status !== 'lido' && (
-        <button
-          type="button"
-          onClick={async () => {
-            if (book.status === 'quero_ler') {
-              await data.changeStatus(book, 'lendo')
-              setShowProgress(true)
-            } else setShowProgress((v) => !v)
-          }}
-          aria-expanded={showProgress}
+      {book.status === 'lendo' && (
+        <Link
+          to={`/livro/${book.id}/editar?foco=progresso`}
           className="mt-[18px] flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-on-accent"
         >
           <Icon name="bookmark" size={18} />
-          {book.status === 'quero_ler' ? 'Começar a ler' : 'Marcar página de hoje'}
-        </button>
-      )}
-
-      {showProgress && book.status !== 'quero_ler' && (
-        <div className="mt-3 rounded-lg bg-surface p-4">
-          {book.pages ? (
-            <>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted">Progresso</span>
-                <b>{pct(book)}%</b>
-              </div>
-              <ProgressBar value={pct(book)} className="my-3 h-1.5" />
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => step(-10)} className="h-11 w-12 flex-none rounded-full border border-line bg-bg font-semibold" aria-label="Voltar 10 páginas">−10</button>
-                <label className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-sm text-muted">
-                  Página
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={book.pages}
-                    value={pageInput ?? String(book.current_page)}
-                    onChange={(e) => setPageInput(e.target.value)}
-                    onBlur={commitPage}
-                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                    className="h-11 w-16 rounded-lg border border-line bg-bg text-center font-serif text-[17px] text-ink"
-                  />
-                  de {book.pages}
-                </label>
-                <button type="button" onClick={() => step(10)} className="h-11 w-12 flex-none rounded-full border border-line bg-bg font-semibold" aria-label="Avançar 10 páginas">+10</button>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-muted">
-              Informe o total de páginas em <Link className="font-semibold text-accent" to={`/livro/${book.id}/editar`}>Editar</Link> para acompanhar o progresso.
-            </p>
-          )}
-        </div>
+          Marcar página de hoje
+        </Link>
       )}
 
       <section className="mt-[18px]">
@@ -218,32 +111,7 @@ export function BookDetail() {
             </button>
           </>
         ) : (
-          <div className="rounded-lg bg-surface p-4">
-            <p className="font-serif text-[15px] italic text-muted">Este livro ainda não tem sinopse.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={findingSyn}
-                onClick={async () => {
-                  setFindingSyn(true)
-                  try {
-                    const n = await data.enrichBooks([book], () => {})
-                    toast(n ? 'Dados do livro atualizados' : 'Não encontrei a sinopse deste livro. Você pode escrever uma em Editar.')
-                  } catch {
-                    toast('A busca está indisponível agora. Tente de novo em alguns minutos.')
-                  } finally {
-                    setFindingSyn(false)
-                  }
-                }}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent disabled:opacity-60"
-              >
-                <Icon name="search" size={16} /> {findingSyn ? 'Buscando…' : 'Buscar sinopse'}
-              </button>
-              <Link to={`/livro/${book.id}/editar`} className="inline-flex h-10 items-center gap-2 rounded-full border border-line-strong px-3.5 text-sm font-semibold">
-                <Icon name="edit" size={16} /> Escrever
-              </Link>
-            </div>
-          </div>
+          <p className="font-serif text-[15px] italic text-muted">Este livro ainda não tem sinopse.</p>
         )}
       </section>
 
@@ -258,29 +126,6 @@ export function BookDetail() {
         </div>
       )}
 
-      <section className="mt-8">
-        <SectionHead title="Leitura" size={20} />
-        <Segmented
-          value={book.status}
-          onChange={(s) => data.changeStatus(book, s)}
-          options={STATUS_ORDER.map((s) => [s, STATUS_LABEL[s]])}
-        />
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
-          <label className="grid gap-1 text-[13px] font-medium text-muted">
-            Início
-            <input className="field" type="date" value={book.start_date ?? ''} onChange={(e) => data.updateBook(book.id, { start_date: e.target.value || null })} />
-          </label>
-          <label className="grid gap-1 text-[13px] font-medium text-muted">
-            Término
-            <input className="field" type="date" value={book.end_date ?? ''} onChange={(e) => data.updateBook(book.id, { end_date: e.target.value || null })} />
-          </label>
-        </div>
-        <p className="mt-2 text-[13px] text-muted">
-          {FORMAT_LABEL[book.format]}
-          {days > 0 && ` · lido em ${days} ${days === 1 ? 'dia' : 'dias'}${book.pages ? `, cerca de ${Math.round(book.pages / days)} páginas por dia` : ''}`}
-        </p>
-      </section>
-
       <div className="mt-8 flex gap-5 border-b border-line" role="tablist">
         {([['nota', `Anotações ${plain.length}`], ['citacao', `Citações ${quotes.length}`], ['info', 'Detalhes']] as [Tab, string][]).map(([k, label]) => (
           <button
@@ -288,7 +133,7 @@ export function BookDetail() {
             type="button"
             role="tab"
             aria-selected={tab === k}
-            onClick={() => { setTab(k); setEditing(null); setDraft(''); setDraftPage('') }}
+            onClick={() => setTab(k)}
             className={`-mb-px border-b-2 py-2.5 text-[15px] font-semibold ${tab === k ? 'border-seal text-ink' : 'border-transparent text-muted'}`}
           >
             {label}
@@ -302,6 +147,9 @@ export function BookDetail() {
             {([
               ['Formato', FORMAT_LABEL[book.format]],
               ['Páginas', book.pages ?? '—'],
+              ['Início da leitura', book.start_date ? fmtDate(book.start_date) : '—'],
+              ['Término', book.end_date ? fmtDate(book.end_date) : '—'],
+              ...(days > 0 ? [['Tempo de leitura', `${days} ${days === 1 ? 'dia' : 'dias'}${book.pages ? ` · ~${Math.round(book.pages / days)} p./dia` : ''}`] as [string, string]] : []),
               ['ISBN', book.isbn || '—'],
               ['Editora', [book.publisher, book.published_year].filter(Boolean).join(', ') || '—'],
               ['Onde comprei', book.purchase_place || '—'],
@@ -329,70 +177,22 @@ export function BookDetail() {
             </div>
           )}
 
-          {shelves.length > 0 && (
-            <>
-              <p className="mt-6 text-[13px] font-medium text-muted">Estantes personalizadas</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {shelves.map((s) => (
-                  <Chip key={s.id} subtle on={bookShelfIds.has(s.id)} onClick={() => data.toggleShelf(book.id, s.id)}>{s.name}</Chip>
-                ))}
-              </div>
-            </>
-          )}
-
-          <div className="mt-8 grid gap-2">
-            <Link to={`/livro/${book.id}/editar`} className="flex h-12 items-center justify-center gap-2 rounded-full border border-line-strong font-semibold">
-              <Icon name="edit" size={18} /> Editar informações
-            </Link>
-            <button type="button" onClick={removeBook} className="flex h-12 items-center justify-center gap-2 rounded-full font-semibold text-seal">
-              <Icon name="trash" size={18} /> Excluir livro
-            </button>
-          </div>
         </>
       ) : (
         <>
-          <div className="mt-3.5 rounded-lg bg-surface p-3">
-            <textarea
-              rows={3}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              aria-label={tab === 'citacao' ? 'Texto da citação' : 'Texto da anotação'}
-              placeholder={tab === 'citacao' ? 'Copie o trecho que marcou você' : 'O que você pensou nesta parte?'}
-              className={`w-full resize-none bg-transparent outline-none placeholder:text-muted ${tab === 'citacao' ? 'font-serif text-[17px] italic' : ''}`}
-            />
-            <div className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-1.5 text-[13px] text-muted">
-                Página
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={draftPage}
-                  placeholder={book.current_page ? String(book.current_page) : ''}
-                  onChange={(e) => setDraftPage(e.target.value)}
-                  className="h-9 w-16 rounded-lg border border-line bg-bg text-center text-ink"
-                />
-              </label>
-              <div className="flex gap-2">
-                {editing && (
-                  <button type="button" onClick={() => { setEditing(null); setDraft(''); setDraftPage('') }} className="h-11 rounded-lg px-3 font-semibold text-muted">
-                    Cancelar
-                  </button>
-                )}
-                <button type="button" onClick={saveNote} className="h-11 rounded-full bg-accent px-5 font-semibold text-on-accent">
-                  {editing ? 'Salvar alteração' : 'Salvar'}
-                </button>
-              </div>
-            </div>
-          </div>
           {list.length ? (
             <div className="mt-1">
-              {list.map((n) => <NoteItem key={n.id} note={n} onEdit={() => startEdit(n)} onDelete={() => removeNote(n)} />)}
+              {list.map((n) => <NoteItem key={n.id} note={n} />)}
             </div>
           ) : (
-            <Empty>{tab === 'citacao' ? 'Nenhuma citação ainda.' : 'Nenhuma anotação ainda.'}</Empty>
+            <Empty>{tab === 'citacao' ? 'Nenhuma citação ainda. Adicione em Editar.' : 'Nenhuma anotação ainda. Adicione em Editar.'}</Empty>
           )}
         </>
       )}
+
+      <Link to={`/livro/${book.id}/editar`} className="mt-10 flex h-12 items-center justify-center gap-2 rounded-full border border-line-strong font-semibold">
+        <Icon name="edit" size={18} /> Editar livro, leitura e anotações
+      </Link>
     </>
   )
 }
