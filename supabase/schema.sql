@@ -180,3 +180,19 @@ create policy "goals_own" on public.goals
 drop policy if exists "reading_days_own" on public.reading_days;
 create policy "reading_days_own" on public.reading_days
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- ---------------------------------------------------------------------
+-- Permissões de acesso pela API
+-- Projetos novos do Supabase não liberam as tabelas para usuários logados
+-- automaticamente. As regras acima (RLS) continuam limitando cada pessoa
+-- aos próprios dados; visitantes sem login (anon) não recebem acesso.
+-- ---------------------------------------------------------------------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.books,
+  public.notes,
+  public.shelves,
+  public.book_shelves,
+  public.goals,
+  public.reading_days
+to authenticated;

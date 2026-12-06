@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from './Icon'
+import { useData } from '../context/DataContext'
 
 const TABS: { to: string; label: string; icon: IconName; match: (p: string) => boolean }[] = [
   { to: '/', label: 'Início', icon: 'home', match: (p) => p === '/' || p.startsWith('/ajustes') },
@@ -10,6 +11,7 @@ const TABS: { to: string; label: string; icon: IconName; match: (p: string) => b
 
 export function Layout() {
   const { pathname } = useLocation()
+  const { loadError, reload } = useData()
   const tab = (t: (typeof TABS)[number]) => (
     <NavLink
       key={t.to}
@@ -23,6 +25,12 @@ export function Layout() {
   return (
     <>
       <main className="mx-auto max-w-2xl px-4 pb-[120px]">
+        {loadError && pathname !== '/' && (
+          <div className="safe-top mt-3 rounded-2xl bg-accent/12 p-4 text-sm text-accent" role="alert">
+            <p>{loadError}</p>
+            <button type="button" onClick={() => reload()} className="mt-2 font-semibold underline">Tentar de novo</button>
+          </div>
+        )}
         <Outlet />
       </main>
       <nav
