@@ -53,7 +53,7 @@ export function Home() {
       {loadError && (
         <div className="mt-5 rounded-2xl bg-accent/12 p-4 text-sm text-accent" role="alert">
           <p>{loadError}</p>
-          <button type="button" onClick={reload} className="mt-2 font-semibold underline">Tentar de novo</button>
+          <button type="button" onClick={() => reload()} className="mt-2 font-semibold underline">Tentar de novo</button>
         </div>
       )}
 

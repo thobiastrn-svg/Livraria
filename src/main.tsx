@@ -16,6 +16,7 @@ import { Shelf } from './pages/Shelf'
 import { Stats } from './pages/Stats'
 import { isConfigured } from './lib/supabase'
 import { syncThemeColor } from './lib/theme'
+import { registerSW } from 'virtual:pwa-register'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -50,6 +51,17 @@ function App() {
 }
 
 syncThemeColor()
+
+// New versions of the app install on their own; check again whenever the app comes back to the screen
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (!registration) return
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void registration.update()
+    })
+  },
+})
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeColor)
 
 createRoot(document.getElementById('root')!).render(

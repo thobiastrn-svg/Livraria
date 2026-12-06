@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { db } from '../lib/supabase'
 import { extractSpineColor } from '../lib/color'
 import { today } from '../lib/dates'
@@ -16,7 +16,7 @@ interface DataApi {
   links: BookShelf[]
   goals: Goal[]
   days: ReadingDay[]
-  reload: () => Promise<void>
+  reload: (opts?: { silent?: boolean }) => Promise<void>
   addBook: (input: BookInput) => Promise<Book | null>
   updateBook: (id: string, patch: Partial<BookInput>) => Promise<Book | null>
   deleteBook: (id: string) => Promise<boolean>
@@ -77,10 +77,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     console.error(what, e)
   }, [toast])
 
-  const reload = useCallback(async () => {
+  const lastLoad = useRef(0)
+
+  const reload = useCallback(async (opts?: { silent?: boolean }) => {
     if (!userId) return
-    setLoading(true)
-    setLoadError(null)
+    const silent = opts?.silent ?? false
+    lastLoad.current = Date.now()
+    if (!silent) {
+      setLoading(true)
+      setLoadError(null)
+    }
     try {
       const [b, n, s, l, g, d] = await Promise.all([
         fetchAll<Book>('books', 'created_at'),
@@ -96,7 +102,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLinks(l)
       setGoals(g)
       setDays(d)
+      setLoadError(null)
     } catch (e) {
+      if (silent) { console.error(e); return }
       const msg = e && typeof e === 'object' && 'message' in e ? String((e as { message: string }).message) : String(e)
       setLoadError(/relation|does not exist|schema cache/i.test(msg)
         ? 'As tabelas do banco ainda não foram criadas. Rode o script supabase/schema.sql no SQL Editor do Supabase.'
@@ -111,6 +119,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (userId) reload()
     else {
       setBooks([]); setNotes([]); setShelves([]); setLinks([]); setGoals([]); setDays([])
+    }
+  }, [userId, reload])
+
+  // Coming back to the app (switching apps, unlocking the phone) refreshes the data
+  useEffect(() => {
+    if (!userId) return
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoad.current > 15_000) void reload({ silent: true })
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
     }
   }, [userId, reload])
 
