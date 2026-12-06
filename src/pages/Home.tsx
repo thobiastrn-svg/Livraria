@@ -33,7 +33,9 @@ export function Home() {
   const quote = notes.find((n) => n.kind === 'citacao' && bookById.has(n.book_id))
   const quoteBook = quote ? bookById.get(quote.book_id) : undefined
   const recentNotes = notes.filter((n) => n.id !== quote?.id).slice(0, 3)
-  const pagesYear = days.filter((d) => d.day.startsWith(String(year))).reduce((s, d) => s + (d.pages ?? 0), 0)
+  // pages of the books finished this year plus where you are in the ones being read now
+  const pagesYear = read.reduce((s, b) => s + (b.pages ?? b.current_page ?? 0), 0) + reading.reduce((s, b) => s + (b.current_page ?? 0), 0)
+  const missingPages = read.filter((b) => !b.pages).length
 
   // the year's goal drawn as a shelf: one spine per book read, dashed slots for the ones still to come
   const filled = read.slice(0, MAX_SPINES)
@@ -116,6 +118,9 @@ export function Home() {
             <div className="rounded-lg bg-surface p-4">
               <p className="eyebrow">Páginas em {year}</p>
               <p className="mt-2 font-serif text-[28px] leading-none">{pagesYear.toLocaleString('pt-BR')}</p>
+              {missingPages > 0 && (
+                <p className="mt-2 text-xs leading-snug text-muted">{missingPages} {missingPages === 1 ? 'livro lido está' : 'livros lidos estão'} sem nº de páginas</p>
+              )}
             </div>
             <div className="rounded-lg bg-surface p-4">
               <p className="eyebrow">Sequência</p>
