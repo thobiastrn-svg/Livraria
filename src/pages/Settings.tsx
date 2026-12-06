@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon'
 import { BackHeader, ProgressBar, SectionHead, Segmented } from '../components/ui'
 import { booksToCsv, csvToBooks, downloadText } from '../lib/csv'
 import { today } from '../lib/dates'
-import { applyTheme, getThemeMode, type ThemeMode } from '../lib/theme'
+import { applyTheme, applyVivos, getThemeMode, getVivos, type ThemeMode, type Vivos } from '../lib/theme'
 import type { Book } from '../lib/types'
 
 function GoalStepper() {
@@ -211,6 +211,7 @@ function DataSection() {
 export function Settings() {
   const { session, signOut } = useAuth()
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
+  const [vivos, setVivos] = useState<Vivos>(getVivos)
   const [params] = useSearchParams()
   const dataRef = useRef<HTMLElement>(null)
 
@@ -236,6 +237,18 @@ export function Settings() {
           onChange={(m) => { applyTheme(m); setTheme(m) }}
           options={[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]}
         />
+        <p className="mb-2 mt-5 text-[13px] font-semibold text-muted">Itens vivos</p>
+        <Segmented
+          value={vivos}
+          onChange={(v) => { applyVivos(v); setVivos(v) }}
+          options={[['completo', 'Completo'], ['discreto', 'Discreto'], ['desligado', 'Desligado']]}
+        />
+        <p className="mt-2 text-xs text-muted">
+          {vivos === 'completo' ? 'Luz e poeira no papel de dia, vaga-lumes à noite, a fita balançando e as reações aos seus gestos.'
+            : vivos === 'discreto' ? 'Só a fita balançando e as reações aos seus gestos.'
+            : 'Nada se mexe.'}
+          {' '}Com “reduzir movimento” ligado no celular, tudo fica parado.
+        </p>
       </section>
 
       <section className="mt-7">

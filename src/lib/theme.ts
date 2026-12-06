@@ -50,3 +50,17 @@ export function savePref(key: string, value: string) {
     /* storage unavailable: preference lasts for this visit only */
   }
 }
+
+/** How much the pages move: ambient light and dust (completo), only ribbons and reactions (discreto), or nothing (desligado). */
+export type Vivos = 'completo' | 'discreto' | 'desligado'
+export const VIVOS: readonly Vivos[] = ['completo', 'discreto', 'desligado']
+
+export function getVivos(): Vivos {
+  return loadPref<Vivos>('vivos', 'completo', VIVOS)
+}
+
+export function applyVivos(v: Vivos) {
+  savePref('vivos', v)
+  if (v === 'completo') delete document.documentElement.dataset.vivos
+  else document.documentElement.dataset.vivos = v
+}

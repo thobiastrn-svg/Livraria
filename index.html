@@ -18,6 +18,8 @@
       try {
         var t = localStorage.getItem('livraria.theme');
         if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+        var v = localStorage.getItem('livraria.vivos');
+        if (v === 'discreto' || v === 'desligado') document.documentElement.dataset.vivos = v;
       } catch (e) {}
     })();
   </script>

@@ -323,3 +323,34 @@ details[open] > summary::after { content: "−"; }
 
 @media (prefers-reduced-motion: reduce) { .celebrate { display: none; } }
 .gl-fleuron { border: 0; font-size: 20px; line-height: 1; font-variant-emoji: text; }
+
+/* ---------- Living page: the room around the book ---------- */
+.ambient { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.amb-night { display: none; }
+.amb-beam { position: absolute; left: 38%; top: -10%; width: 52vw; max-width: 420px; min-width: 200px; height: 130%; transform: rotate(-28deg); transform-origin: top; background: linear-gradient(90deg, transparent, rgba(255, 236, 190, .5) 35%, rgba(255, 240, 205, .55) 60%, transparent); filter: blur(10px); animation: amb-beam 9s ease-in-out infinite; }
+.amb-mote { position: absolute; border-radius: 50%; background: #c9a86a; opacity: 0; animation-name: amb-drift; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform, opacity; }
+.amb-lamp { position: absolute; right: -80px; top: -80px; width: 340px; height: 280px; background: radial-gradient(ellipse, rgba(217, 180, 101, .2), transparent 70%); animation: amb-glow 6s ease-in-out infinite; }
+.amb-fly { position: absolute; animation-name: amb-wander; animation-timing-function: ease-in-out; animation-iteration-count: infinite; will-change: transform; }
+.amb-fly > i { display: block; width: 4px; height: 4px; border-radius: 50%; background: #e8c877; box-shadow: 0 0 10px 3px rgba(232, 200, 119, .5); animation-name: amb-blink; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+:root[data-theme="dark"] .amb-day { display: none; }
+:root[data-theme="dark"] .amb-night { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .amb-day { display: none; }
+  :root:not([data-theme="light"]) .amb-night { display: block; }
+}
+@keyframes amb-beam { 0%, 100% { opacity: .55; } 50% { opacity: .85; } }
+@keyframes amb-drift { 0% { transform: translate(0, 0); opacity: 0; } 20% { opacity: .7; } 80% { opacity: .7; } 100% { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
+@keyframes amb-glow { 0%, 100% { opacity: .6; } 35% { opacity: .85; } 65% { opacity: .55; } }
+@keyframes amb-wander { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(14px, -10px); } 50% { transform: translate(-6px, -22px); } 75% { transform: translate(-16px, -6px); } }
+@keyframes amb-blink { 0%, 100% { opacity: .1; } 50% { opacity: 1; } }
+
+/* the reading ribbon sways a little, as if the page had just been turned */
+.bookmark, .ribbon, .miolo-ribbon { transform-origin: top center; animation: ribbon-sway 4.5s ease-in-out infinite; }
+@keyframes ribbon-sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+
+:root[data-vivos="discreto"] .ambient, :root[data-vivos="desligado"] .ambient { display: none; }
+:root[data-vivos="desligado"] .bookmark, :root[data-vivos="desligado"] .ribbon, :root[data-vivos="desligado"] .miolo-ribbon { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ambient { display: none; }
+  .bookmark, .ribbon, .miolo-ribbon { animation: none; }
+}

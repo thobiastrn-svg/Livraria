@@ -9,6 +9,7 @@ const EVENT = 'livraria:celebrate'
 export function celebrate(c: Celebration) {
   if (typeof window === 'undefined') return
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  if (document.documentElement.dataset.vivos === 'desligado') return
   window.dispatchEvent(new CustomEvent<Celebration>(EVENT, { detail: c }))
 }
 
