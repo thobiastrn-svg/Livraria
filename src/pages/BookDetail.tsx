@@ -108,7 +108,7 @@ export function BookDetail() {
       >
         <div className="mb-2 flex w-full justify-between">
           <IconButton icon="back" label="Voltar" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/estante'))} />
-          <Link to={`/livro/${book.id}/editar`} aria-label="Editar livro" className="grid h-11 w-11 place-items-center rounded-[14px] bg-surface">
+          <Link to={`/livro/${book.id}/editar`} aria-label="Editar livro" className="grid h-11 w-11 place-items-center rounded-[10px] bg-surface">
             <Icon name="edit" />
           </Link>
         </div>
@@ -129,7 +129,7 @@ export function BookDetail() {
       />
 
       {book.status !== 'quero_ler' && (
-        <div className="mt-3 rounded-[18px] bg-surface p-4">
+        <div className="mt-3 rounded-[16px] bg-surface p-4">
           {book.pages ? (
             <>
               <div className="flex justify-between text-sm">

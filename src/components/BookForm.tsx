@@ -166,7 +166,7 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
         </div>
       </details>
 
-      {error && <p className="mt-4 rounded-xl bg-accent/12 px-3 py-2.5 text-sm text-accent" role="alert">{error}</p>}
+      {error && <p className="mt-4 rounded-xl bg-accent-soft px-3 py-2.5 text-sm text-accent-600" role="alert">{error}</p>}
 
       <button
         type="submit"

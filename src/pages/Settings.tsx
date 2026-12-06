@@ -19,11 +19,11 @@ function GoalStepper() {
   const dirty = value !== saved
 
   return (
-    <div className="rounded-[18px] bg-surface p-4">
+    <div className="rounded-[16px] bg-surface p-4">
       <p className="font-semibold">Meta de leitura de {year}</p>
       <p className="text-[13px] text-muted">Quantos livros você quer terminar no ano.</p>
       <div className="mt-3 flex items-center gap-3">
-        <button type="button" aria-label="Diminuir meta" onClick={() => setValue(Math.max(1, value - 1))} className="grid h-11 w-11 place-items-center rounded-[14px] bg-surface2 text-xl font-semibold">−</button>
+        <button type="button" aria-label="Diminuir meta" onClick={() => setValue(Math.max(1, value - 1))} className="grid h-11 w-11 place-items-center rounded-[10px] bg-surface2 text-xl font-semibold">−</button>
         <input
           type="number"
           inputMode="numeric"
@@ -33,12 +33,12 @@ function GoalStepper() {
           onChange={(e) => setValue(Math.max(1, parseInt(e.target.value, 10) || 1))}
           className="field w-20 text-center text-lg font-bold"
         />
-        <button type="button" aria-label="Aumentar meta" onClick={() => setValue(value + 1)} className="grid h-11 w-11 place-items-center rounded-[14px] bg-surface2 text-xl font-semibold">+</button>
+        <button type="button" aria-label="Aumentar meta" onClick={() => setValue(value + 1)} className="grid h-11 w-11 place-items-center rounded-[10px] bg-surface2 text-xl font-semibold">+</button>
         <button
           type="button"
           disabled={!dirty}
           onClick={() => setGoal(year, value)}
-          className="ml-auto h-11 rounded-[14px] bg-accent px-4 font-semibold text-on-accent disabled:opacity-40"
+          className="ml-auto h-11 rounded-[10px] bg-accent px-4 font-semibold text-on-accent disabled:opacity-40"
         >
           {saved ? (dirty ? 'Salvar' : 'Salva') : 'Definir'}
         </button>
@@ -60,7 +60,7 @@ function ShelvesManager() {
   }
 
   return (
-    <div className="rounded-[18px] bg-surface p-4">
+    <div className="rounded-[16px] bg-surface p-4">
       <p className="text-[13px] text-muted">Agrupe livros do seu jeito: “Clube do livro”, “Presentes”, “Favoritos”… Na Estante, escolha “Minhas estantes” para ver por elas.</p>
       <ul className="mt-3 grid">
         {shelves.map((s) => {
@@ -100,7 +100,7 @@ function ShelvesManager() {
       </ul>
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
         <input className="field flex-1" placeholder="Nova estante" aria-label="Nome da nova estante" value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" disabled={!name.trim()} className="h-11 rounded-[14px] bg-accent px-4 font-semibold text-on-accent disabled:opacity-40">Criar</button>
+        <button type="submit" disabled={!name.trim()} className="h-11 rounded-[10px] bg-accent px-4 font-semibold text-on-accent disabled:opacity-40">Criar</button>
       </form>
     </div>
   )
@@ -172,8 +172,8 @@ function DataSection() {
   }
 
   return (
-    <div className="grid gap-3 rounded-[18px] bg-surface p-4">
-      <button type="button" onClick={completeAll} disabled={!!phase || !incomplete.length} className="flex min-h-12 items-center gap-3 rounded-[14px] bg-accent px-4 py-2 text-left font-semibold text-on-accent disabled:opacity-40">
+    <div className="grid gap-3 rounded-[16px] bg-surface p-4">
+      <button type="button" onClick={completeAll} disabled={!!phase || !incomplete.length} className="flex min-h-12 items-center gap-3 rounded-[10px] bg-accent px-4 py-2 text-left font-semibold text-on-accent disabled:opacity-40">
         <Icon name="search" />
         <span>
           Completar dados dos livros
@@ -182,10 +182,10 @@ function DataSection() {
           </span>
         </span>
       </button>
-      <button type="button" onClick={exportCsv} disabled={!books.length} className="flex h-12 items-center gap-3 rounded-[14px] bg-surface2 px-4 font-semibold disabled:opacity-40">
+      <button type="button" onClick={exportCsv} disabled={!books.length} className="flex h-12 items-center gap-3 rounded-[10px] bg-surface2 px-4 font-semibold disabled:opacity-40">
         <Icon name="download" /> Exportar planilha (CSV)
       </button>
-      <button type="button" onClick={() => fileRef.current?.click()} disabled={!!phase} className="flex h-12 items-center gap-3 rounded-[14px] bg-surface2 px-4 font-semibold disabled:opacity-40">
+      <button type="button" onClick={() => fileRef.current?.click()} disabled={!!phase} className="flex h-12 items-center gap-3 rounded-[10px] bg-surface2 px-4 font-semibold disabled:opacity-40">
         <Icon name="upload" /> Importar planilha (CSV)
       </button>
       <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} />
@@ -202,8 +202,8 @@ function DataSection() {
           <ProgressBar value={(phase.done / Math.max(1, phase.total)) * 100} className="mt-1.5 h-2" />
         </div>
       )}
-      {result && <p className="rounded-xl bg-teal/12 px-3 py-2.5 text-sm text-teal" role="status">{result}</p>}
-      {error && <p className="rounded-xl bg-accent/12 px-3 py-2.5 text-sm text-accent" role="alert">{error}</p>}
+      {result && <p className="rounded-xl bg-teal-soft px-3 py-2.5 text-sm text-teal" role="status">{result}</p>}
+      {error && <p className="rounded-xl bg-accent-soft px-3 py-2.5 text-sm text-accent-600" role="alert">{error}</p>}
     </div>
   )
 }
@@ -221,7 +221,7 @@ export function Settings() {
   return (
     <>
       <BackHeader title="Ajustes" />
-      <section className="mt-2 flex items-center gap-3 rounded-[18px] bg-surface p-4">
+      <section className="mt-2 flex items-center gap-3 rounded-[16px] bg-surface p-4">
         <span className="grid h-11 w-11 flex-none place-items-center rounded-full bg-accent text-on-accent"><Icon name="user" /></span>
         <span className="min-w-0">
           <span className="block text-[13px] text-muted">Conectado como</span>
@@ -256,7 +256,7 @@ export function Settings() {
       <button
         type="button"
         onClick={() => { if (window.confirm('Sair da sua conta neste aparelho?')) signOut() }}
-        className="mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-line font-semibold text-accent"
+        className="mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-[10px] border border-line font-semibold text-accent"
       >
         <Icon name="logout" /> Sair
       </button>

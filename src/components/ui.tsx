@@ -21,7 +21,7 @@ export function Ring({ done, goal, size = 68 }: { done: number; goal: number; si
         cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={8} strokeLinecap="round"
         className="stroke-accent" strokeDasharray={c} strokeDashoffset={c * (1 - f)} transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />
-      <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fontSize="14" fontWeight="700" fill="currentColor">
+      <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" fontFamily="JetBrains Mono, monospace">
         {Math.round(f * 100)}%
       </text>
     </svg>
@@ -63,14 +63,14 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   className?: string
 }) {
   return (
-    <div className={`grid auto-cols-fr grid-flow-col rounded-[14px] bg-surface p-1 ${className}`}>
+    <div className={`grid auto-cols-fr grid-flow-col rounded-[12px] bg-surface2 p-1 ${className}`}>
       {options.map(([k, label]) => (
         <button
           key={k}
           type="button"
           aria-pressed={value === k}
           onClick={() => onChange(k)}
-          className={`flex h-[38px] items-center justify-center rounded-[10px] px-1 text-[13px] font-semibold ${value === k ? 'bg-bg text-ink shadow-[0_1px_3px_rgba(0,0,0,.12)]' : 'text-muted'}`}
+          className={`flex h-[38px] items-center justify-center rounded-[9px] px-1 text-[13px] font-semibold transition-colors ${value === k ? 'bg-surface text-ink' : 'text-muted'}`}
         >
           {label}
         </button>
@@ -80,11 +80,11 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
 }
 
 export function Chip({ on, onClick, children, subtle }: { on?: boolean; onClick?: () => void; children: ReactNode; subtle?: boolean }) {
-  const base = 'flex-none whitespace-nowrap rounded-full border font-medium'
+  const base = 'flex-none whitespace-nowrap rounded-[10px] border font-medium transition-colors'
   const size = subtle ? 'h-8 px-3 text-[13px]' : 'h-9 px-3.5 text-sm'
   const look = on
-    ? subtle ? 'border-transparent bg-accent/15 text-accent' : 'border-ink bg-ink text-bg'
-    : subtle ? 'border-line text-muted' : 'border-line'
+    ? 'border-transparent bg-accent-soft font-semibold text-accent-600'
+    : subtle ? 'border-line text-muted' : 'border-line bg-surface text-ink'
   if (!onClick) return <span className={`${base} ${size} ${look} inline-flex items-center`}>{children}</span>
   return (
     <button type="button" aria-pressed={!!on} onClick={onClick} className={`${base} ${size} ${look}`}>
@@ -100,7 +100,7 @@ export function IconButton({ icon, label, onClick, solid }: { icon: Parameters<t
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`grid h-11 w-11 flex-none place-items-center rounded-[14px] ${solid ? 'bg-ink text-bg' : 'bg-surface'}`}
+      className={`grid h-11 w-11 flex-none place-items-center rounded-[10px] ${solid ? 'bg-accent text-on-accent shadow-[var(--shadow-md)]' : 'bg-surface text-muted hover:text-ink'}`}
     >
       <Icon name={icon} />
     </button>
@@ -112,7 +112,7 @@ export function BackHeader({ title, right }: { title?: string; right?: ReactNode
   return (
     <header className="safe-top flex items-center gap-3 pb-2">
       <IconButton icon="back" label="Voltar" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))} />
-      {title && <h1 className="flex-1 text-2xl font-bold leading-tight">{title}</h1>}
+      {title && <h1 className="flex-1 text-[22px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>}
       {right}
     </header>
   )
@@ -122,8 +122,8 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
   return (
     <header className="safe-top flex items-end justify-between gap-3 pb-1">
       <div>
-        <h1 className="text-[30px] font-bold leading-[1.1]">{title}</h1>
-        {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
+        <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.015em]">{title}</h1>
+        {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
       </div>
       {right}
     </header>
@@ -133,7 +133,7 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
 export function SectionHead({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-[17px] font-bold tracking-[-0.01em]">{title}</h2>
       {action}
     </div>
   )
@@ -152,7 +152,7 @@ export function SearchField({ value, onChange, placeholder, label, autoFocus, on
   onEnter?: () => void
 }) {
   return (
-    <label className="flex h-[46px] flex-1 items-center gap-2 rounded-[14px] bg-surface px-3.5 text-muted">
+    <label className="flex h-11 flex-1 items-center gap-2 rounded-[10px] bg-surface2 px-3.5 text-faint focus-within:ring-2 focus-within:ring-accent/40">
       <Icon name="search" size={18} />
       <input
         type="search"
@@ -162,7 +162,7 @@ export function SearchField({ value, onChange, placeholder, label, autoFocus, on
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter() } }}
-        className="h-full flex-1 bg-transparent text-ink outline-none placeholder:text-muted"
+        className="h-full flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-faint"
       />
     </label>
   )

@@ -143,7 +143,7 @@ export function Shelf() {
         title="Estante"
         subtitle={`${books.length} ${books.length === 1 ? 'livro' : 'livros'}${books.some((b) => b.loaned_to) ? ` · ${books.filter((b) => b.loaned_to).length} emprestado` : ''}`}
         right={
-          <div className="flex gap-0.5 rounded-[14px] bg-surface p-1">
+          <div className="flex gap-0.5 rounded-[10px] bg-surface p-1">
             {viewIcons.map(([v, icon, label]) => (
               <button
                 key={v}
@@ -219,7 +219,7 @@ export function Shelf() {
       ) : view === 'case' ? (
         <>
           {arranging && (
-            <p className="mt-3.5 rounded-xl bg-accent/12 px-3 py-2.5 text-sm">
+            <p className="mt-3.5 rounded-xl bg-accent-soft px-3 py-2.5 text-sm">
               Toque num livro para pegá-lo. Depois toque no livro que deve ficar à direita dele, ou em Fim.
             </p>
           )}

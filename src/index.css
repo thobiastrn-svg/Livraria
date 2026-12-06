@@ -2,52 +2,79 @@
 
 :root {
   color-scheme: light;
-  --bg: #ffffff;
-  --surface: #f4f4f6;
-  --surface2: #e9e9ee;
-  --ink: #141418;
-  --muted: #5f5f69;
-  --line: #e2e2e8;
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface2: #eef0f4;
+  --ink: #171a21;
+  --muted: #5b6472;
+  --faint: #9aa3b8;
+  --line: #e2e5ea;
+  --line-strong: #cbd1da;
   --accent: #d23b36;
+  --accent-600: #b52e2a;
+  --accent-soft: #fce8e6;
   --on-accent: #ffffff;
-  --teal: #1d6f67;
-  --amber: #b97a06;
+  --teal: #0f7a41;
+  --teal-soft: #e3f6ea;
+  --amber: #a3520a;
+  --amber-soft: #fbeedf;
   --wood: #a9774f;
   --case: #f1e9df;
+  --shadow-sm: 0 1px 2px rgba(23, 26, 33, .06);
+  --shadow-md: 0 6px 16px rgba(23, 26, 33, .08);
+  --shadow-lg: 0 16px 40px rgba(23, 26, 33, .14);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #111113;
-    --surface: #1b1b1f;
-    --surface2: #26262c;
-    --ink: #f2f2f4;
-    --muted: #a0a0ab;
-    --line: #2c2c33;
+    --bg: #14161c;
+    --surface: #1c1f27;
+    --surface2: #0e1015;
+    --ink: #f1f3f8;
+    --muted: #aeb5c4;
+    --faint: #6c7486;
+    --line: #2b2f3a;
+    --line-strong: #3c4150;
     --accent: #ff6f61;
-    --on-accent: #1d0a08;
-    --teal: #5cc8b9;
-    --amber: #f4b740;
+    --accent-600: #ff8a7e;
+    --accent-soft: #3a1714;
+    --on-accent: #2b0907;
+    --teal: #34d178;
+    --teal-soft: #0e2a18;
+    --amber: #f2a93d;
+    --amber-soft: #2e2008;
     --wood: #5e4230;
-    --case: #1e1b19;
+    --case: #1b1d22;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+    --shadow-md: 0 6px 20px rgba(0, 0, 0, .45);
+    --shadow-lg: 0 20px 48px rgba(0, 0, 0, .55);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111113;
-  --surface: #1b1b1f;
-  --surface2: #26262c;
-  --ink: #f2f2f4;
-  --muted: #a0a0ab;
-  --line: #2c2c33;
+  --bg: #14161c;
+  --surface: #1c1f27;
+  --surface2: #0e1015;
+  --ink: #f1f3f8;
+  --muted: #aeb5c4;
+  --faint: #6c7486;
+  --line: #2b2f3a;
+  --line-strong: #3c4150;
   --accent: #ff6f61;
-  --on-accent: #1d0a08;
-  --teal: #5cc8b9;
-  --amber: #f4b740;
+  --accent-600: #ff8a7e;
+  --accent-soft: #3a1714;
+  --on-accent: #2b0907;
+  --teal: #34d178;
+  --teal-soft: #0e2a18;
+  --amber: #f2a93d;
+  --amber-soft: #2e2008;
   --wood: #5e4230;
-  --case: #1e1b19;
+  --case: #1b1d22;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, .45);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, .55);
 }
 
 @theme inline {
@@ -61,7 +88,16 @@
   --color-on-accent: var(--on-accent);
   --color-teal: var(--teal);
   --color-amber: var(--amber);
-  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-faint: var(--faint);
+  --color-line-strong: var(--line-strong);
+  --color-accent-600: var(--accent-600);
+  --color-accent-soft: var(--accent-soft);
+  --color-teal-soft: var(--teal-soft);
+  --color-amber-soft: var(--amber-soft);
+  --shadow-card: var(--shadow-sm);
+  --shadow-float: var(--shadow-lg);
+  --font-sans: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
   --font-serif: Fraunces, Georgia, "Times New Roman", serif;
 }
 
@@ -91,13 +127,15 @@
 @utility field {
   width: 100%;
   height: 46px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--surface2);
   padding: 0 12px;
   color: var(--ink);
   outline: none;
-  &:focus { border-color: var(--accent); }
+  transition: border-color .12s, box-shadow .12s;
+  &::placeholder { color: var(--faint); }
+  &:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 }
 
 .safe-top { padding-top: max(12px, env(safe-area-inset-top)); }
@@ -188,3 +226,8 @@ details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 details > summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
 details[open] > summary::after { content: "−"; }
+
+/* Raised surfaces (cards, controls) get a fine border and soft shadow, Contiq style */
+.bg-surface { border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }

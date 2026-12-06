@@ -69,9 +69,9 @@ export function Login() {
             />
           </label>
         )}
-        {error && <p className="rounded-xl bg-accent/12 px-3 py-2.5 text-sm text-accent" role="alert">{error}</p>}
-        {info && <p className="rounded-xl bg-teal/12 px-3 py-2.5 text-sm text-teal" role="status">{info}</p>}
-        <button type="submit" disabled={busy} className="mt-1 h-[52px] rounded-2xl bg-accent font-semibold text-on-accent disabled:opacity-60">
+        {error && <p className="rounded-xl bg-accent-soft px-3 py-2.5 text-sm text-accent-600" role="alert">{error}</p>}
+        {info && <p className="rounded-xl bg-teal-soft px-3 py-2.5 text-sm text-teal" role="status">{info}</p>}
+        <button type="submit" disabled={busy} className="mt-1 h-12 rounded-[10px] bg-accent font-semibold text-on-accent disabled:opacity-60">
           {busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : mode === 'signup' ? 'Criar conta' : 'Enviar link'}
         </button>
       </form>
@@ -114,8 +114,8 @@ export function NewPassword() {
           Nova senha
           <input className="field" type="password" autoComplete="new-password" minLength={6} required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        {error && <p className="rounded-xl bg-accent/12 px-3 py-2.5 text-sm text-accent" role="alert">{error}</p>}
-        <button type="submit" disabled={busy} className="h-[52px] rounded-2xl bg-accent font-semibold text-on-accent disabled:opacity-60">
+        {error && <p className="rounded-xl bg-accent-soft px-3 py-2.5 text-sm text-accent-600" role="alert">{error}</p>}
+        <button type="submit" disabled={busy} className="h-12 rounded-[10px] bg-accent font-semibold text-on-accent disabled:opacity-60">
           {busy ? 'Salvando…' : 'Salvar senha'}
         </button>
       </form>

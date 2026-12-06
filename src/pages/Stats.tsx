@@ -10,9 +10,9 @@ import { FORMAT_LABEL } from '../lib/types'
 
 function Kpi({ value, label }: { value: string; label: string }) {
   return (
-    <div className="rounded-[18px] bg-surface p-4">
-      <p className="text-[26px] font-bold leading-tight">{value}</p>
-      <p className="text-[13px] text-muted">{label}</p>
+    <div className="flex flex-col gap-2 rounded-[16px] bg-surface p-4">
+      <p className="eyebrow">{label}</p>
+      <p className="num text-[24px] font-semibold leading-none">{value}</p>
     </div>
   )
 }
@@ -20,13 +20,13 @@ function Kpi({ value, label }: { value: string; label: string }) {
 function Bars({ rows }: { rows: [string, number][] }) {
   const max = Math.max(1, ...rows.map((r) => r[1]))
   return (
-    <div className="grid gap-2.5 rounded-[18px] bg-surface p-4">
+    <div className="grid gap-3 rounded-[16px] bg-surface p-4">
       {rows.map(([label, n]) => (
         <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
           <span className="truncate text-sm">{label}</span>
-          <span className="text-sm font-semibold">{n}</span>
+          <span className="num text-sm font-semibold">{n}</span>
           <div className="col-span-2 h-2 overflow-hidden rounded-full bg-surface2">
-            <div className="h-full rounded-full bg-teal" style={{ width: `${(n / max) * 100}%` }} />
+            <div className="h-full rounded-full bg-accent" style={{ width: `${(n / max) * 100}%` }} />
           </div>
         </div>
       ))}
@@ -62,11 +62,11 @@ export function Stats() {
         title="Números"
         subtitle="Seu ano em leitura"
         right={
-          <div className="flex items-center gap-1 rounded-[14px] bg-surface p-1">
+          <div className="flex items-center gap-1 rounded-[10px] bg-surface p-1">
             <button type="button" aria-label="Ano anterior" disabled={idx >= years.length - 1} onClick={() => setYear(years[idx + 1])} className="grid h-9 w-9 place-items-center rounded-[10px] disabled:opacity-30">
               <Icon name="back" size={18} />
             </button>
-            <b className="min-w-12 text-center">{year}</b>
+            <b className="num min-w-12 text-center text-sm">{year}</b>
             <button type="button" aria-label="Próximo ano" disabled={idx <= 0} onClick={() => setYear(years[idx - 1])} className="grid h-9 w-9 rotate-180 place-items-center rounded-[10px] disabled:opacity-30">
               <Icon name="back" size={18} />
             </button>
@@ -75,7 +75,7 @@ export function Stats() {
       />
 
       {goal ? (
-        <section className="mt-5 rounded-[18px] bg-surface p-4">
+        <section className="mt-5 rounded-[16px] bg-surface p-4">
           <div className="flex items-baseline justify-between">
             <span className="font-semibold">Meta de {year}</span>
             <span className="text-sm text-muted">{st.read.length} de {goal} livros</span>
@@ -86,7 +86,7 @@ export function Stats() {
           </p>
         </section>
       ) : year === thisYear ? (
-        <Link to="/ajustes" className="mt-5 flex items-center justify-between rounded-[18px] bg-surface p-4">
+        <Link to="/ajustes" className="mt-5 flex items-center justify-between rounded-[16px] bg-surface p-4">
           <span className="font-semibold">Definir uma meta para {year}</span>
           <Icon name="chev" />
         </Link>
@@ -107,7 +107,7 @@ export function Stats() {
         <>
           <section className="mt-7">
             <SectionHead title="Livros por mês" />
-            <div className="rounded-[18px] bg-surface p-4">
+            <div className="rounded-[16px] bg-surface p-4">
               <div className="flex h-32 items-end gap-1.5">
                 {st.byMonth.map((n, i) => (
                   <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
