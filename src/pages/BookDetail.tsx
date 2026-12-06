@@ -5,6 +5,9 @@ import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
+import { ColophonSheet } from '../components/ColophonSheet'
+import { ProgressSheet } from '../components/ProgressSheet'
+import { ReadingDiary } from '../components/ReadingDiary'
 import { Empty, Fleuron, IconButton, SectionHead } from '../components/ui'
 import { daysBetween, fmtDate, today } from '../lib/dates'
 import { FORMAT_LABEL, STATUS_LABEL } from '../lib/types'
@@ -29,7 +32,7 @@ function eta(days: number) {
 }
 
 /** "Onde você parou": the page block of the book, aged where it was read, with the ribbon at today's page. */
-function ReadingProgress({ book }: { book: Book }) {
+function ReadingProgress({ book, onClose }: { book: Book; onClose: () => void }) {
   const total = book.pages ?? 0
   const done = book.status === 'lido'
   const page = done ? total : Math.min(book.current_page ?? 0, total)
@@ -72,12 +75,24 @@ function ReadingProgress({ book }: { book: Book }) {
         <span>Prólogo</span><span>Meio da trama</span><span>Fim</span>
       </div>
       <p className="mt-3 font-serif text-[15px] leading-normal">{caption}</p>
+      {done && book.colophon && (
+        <blockquote className="mt-4 border-l-2 border-seal pl-3.5">
+          <p className="eyebrow">A frase que fica</p>
+          <p className="mt-1 whitespace-pre-line font-serif text-[17px] italic leading-[1.45]">“{book.colophon}”</p>
+        </blockquote>
+      )}
+      {done && !book.colophon && (
+        <button type="button" onClick={onClose} className="mt-2 py-1.5 text-sm font-semibold text-accent">Escrever a frase que fica</button>
+      )}
+      {!done && left === 0 && (
+        <button type="button" onClick={onClose} className="mt-4 flex h-12 w-full items-center justify-center rounded-full bg-accent text-[15px] font-semibold text-on-accent">Fechar o livro</button>
+      )}
       {done && <Fleuron />}
     </section>
   )
 }
 
-type Tab = 'nota' | 'citacao' | 'info'
+type Tab = 'nota' | 'citacao' | 'diario' | 'info'
 
 export function BookDetail() {
   const { id } = useParams()
@@ -89,6 +104,7 @@ export function BookDetail() {
   const [tab, setTab] = useState<Tab>('nota')
   const [openSyn, setOpenSyn] = useState(false)
   const [loanName, setLoanName] = useState('')
+  const [sheet, setSheet] = useState<'progress' | 'colophon' | null>(null)
 
   if (!book) {
     return (
@@ -159,17 +175,22 @@ export function BookDetail() {
         </div>
       </div>
 
-      <ReadingProgress book={book} />
+      <ReadingProgress book={book} onClose={() => setSheet('colophon')} />
 
-      {book.status === 'lendo' && (
-        <Link
-          to={`/livro/${book.id}/editar?foco=progresso`}
+      {(book.status === 'lendo' || book.status === 'abandonado' || book.status === 'quero_ler') && !(book.pages && book.current_page >= book.pages) && (
+        <button
+          type="button"
+          onClick={() => setSheet('progress')}
           className="mt-[18px] flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-on-accent"
         >
           <Icon name="bookmark" size={18} />
-          Marcar página de hoje
-        </Link>
+          {book.status === 'quero_ler' ? 'Abrir o livro' : book.status === 'abandonado' ? 'Retomar a leitura' : 'Marcar página de hoje'}
+        </button>
       )}
+      {sheet === 'progress' && (
+        <ProgressSheet book={book} open onClose={() => setSheet(null)} onReachedEnd={() => setSheet('colophon')} />
+      )}
+      {sheet === 'colophon' && <ColophonSheet book={book} open onClose={() => setSheet(null)} />}
 
       <section className="mt-[18px]">
         <SectionHead title="Sinopse" size={20} />
@@ -196,22 +217,24 @@ export function BookDetail() {
         </div>
       )}
 
-      <div className="mt-8 flex gap-5 border-b border-line" role="tablist">
-        {([['nota', `Anotações ${plain.length}`], ['citacao', `Citações ${quotes.length}`], ['info', 'Detalhes']] as [Tab, string][]).map(([k, label]) => (
+      <div className="no-scrollbar mt-8 flex gap-4 overflow-x-auto border-b border-line" role="tablist">
+        {([['nota', `Anotações ${plain.length}`], ['citacao', `Citações ${quotes.length}`], ['diario', 'Diário'], ['info', 'Detalhes']] as [Tab, string][]).map(([k, label]) => (
           <button
             key={k}
             type="button"
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`-mb-px border-b-2 py-2.5 text-[15px] font-semibold ${tab === k ? 'border-seal text-ink' : 'border-transparent text-muted'}`}
+            className={`-mb-px flex-none whitespace-nowrap border-b-2 py-2.5 text-[15px] font-semibold ${tab === k ? 'border-seal text-ink' : 'border-transparent text-muted'}`}
           >
             {label}
           </button>
         ))}
       </div>
 
-      {tab === 'info' ? (
+      {tab === 'diario' ? (
+        <ReadingDiary book={book} />
+      ) : tab === 'info' ? (
         <>
           <dl className="mt-2">
             {([

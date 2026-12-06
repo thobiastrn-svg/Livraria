@@ -113,6 +113,19 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
         </>
       )}
 
+      {b.status === 'lido' && (
+        <label className="mt-4 grid gap-1 text-[13px] font-medium text-muted">
+          A frase que fica
+          <textarea
+            className="field h-auto py-2.5 font-serif text-[17px] italic text-ink"
+            rows={3}
+            value={b.colophon ?? ''}
+            placeholder="O que este livro deixou em você?"
+            onChange={(e) => set('colophon', e.target.value)}
+          />
+        </label>
+      )}
+
       <div className="mt-4 grid grid-cols-2 gap-2.5">
         <Field label="Categorias (separe por vírgula)" wide>
           <input className="field" value={cats} onChange={(e) => setCats(e.target.value)} placeholder="Romance, Literatura brasileira" />

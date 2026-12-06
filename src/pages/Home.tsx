@@ -37,6 +37,8 @@ export function Home() {
   // pages of the books finished this year plus where you are in the ones being read now
   const pagesYear = read.reduce((s, b) => s + (b.pages ?? b.current_page ?? 0), 0) + reading.reduce((s, b) => s + (b.current_page ?? 0), 0)
   const missingPages = read.filter((b) => !b.pages).length
+  const bookYear = now.getMonth() === 11 ? year : now.getMonth() === 0 ? year - 1 : null
+  const bookYearCount = bookYear === year ? done : bookYear ? finishedIn(books, bookYear).length : 0
 
   // the year's goal drawn as a shelf: one spine per book read, dashed slots for the ones still to come
   const filled = read.slice(0, MAX_SPINES)
@@ -115,6 +117,16 @@ export function Home() {
         </Link>
       )}
 
+      {bookYear && bookYearCount > 0 && (
+        <Link to={`/anuario/${bookYear}`} className="mt-3 flex items-center justify-between gap-3 rounded-[4px] bg-surface2 px-5 py-3.5 lg:max-w-xl">
+          <span>
+            <span className="eyebrow block">{bookYear === year ? 'Dezembro chegou' : 'Ano novo, estante nova'}</span>
+            <span className="mt-1 block font-serif text-[18px]">Seu anuário de <i className="text-accent">{bookYear}</i> está pronto</span>
+          </span>
+          <Icon name="chev" />
+        </Link>
+      )}
+
       {reading.length > 0 && (
         <section className="mt-[22px]">
           <SectionHead chapter={++chapter} title="Lendo agora" />
@@ -158,7 +170,9 @@ export function Home() {
             <p className="eyebrow">Páginas em {year}</p>
             <p className="mt-2 font-serif text-[28px] leading-none">{pagesYear.toLocaleString('pt-BR')}</p>
             {missingPages > 0 && (
-              <p className="mt-2 text-xs leading-snug text-muted">{missingPages} {missingPages === 1 ? 'livro lido está' : 'livros lidos estão'} sem nº de páginas</p>
+              <Link to="/completar" className="mt-2 block text-xs leading-snug text-muted underline decoration-dotted underline-offset-2">
+                {missingPages} {missingPages === 1 ? 'livro lido está' : 'livros lidos estão'} sem nº de páginas. Completar
+              </Link>
             )}
           </div>
           <div className="rounded-lg bg-surface p-4">

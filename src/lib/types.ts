@@ -25,6 +25,7 @@ export interface Book {
   loaned_at: string | null
   spine_color: string | null
   shelf_order: number | null
+  colophon: string | null
   created_at: string
   updated_at: string
 }
@@ -66,6 +67,16 @@ export interface ReadingDay {
   pages: number
 }
 
+export interface ReadingLog {
+  id: string
+  user_id: string
+  book_id: string
+  day: string
+  from_page: number
+  to_page: number
+  created_at: string
+}
+
 export const STATUS_LABEL: Record<Status, string> = {
   lendo: 'Lendo',
   quero_ler: 'Quero ler',
@@ -105,5 +116,6 @@ export function emptyBook(): BookInput {
     loaned_at: null,
     spine_color: null,
     shelf_order: null,
+    colophon: null,
   }
 }

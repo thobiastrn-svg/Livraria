@@ -3,7 +3,7 @@ import { db } from '../lib/supabase'
 import { extractSpineColor } from '../lib/color'
 import { today } from '../lib/dates'
 import { RateLimitError, findBestMatch, findByIsbn } from '../lib/googleBooks'
-import type { Book, BookInput, BookShelf, Goal, Note, NoteKind, ReadingDay, Shelf, Status } from '../lib/types'
+import type { Book, BookInput, BookShelf, Goal, Note, NoteKind, ReadingDay, ReadingLog, Shelf, Status } from '../lib/types'
 import { useAuth } from './AuthContext'
 import { useToast } from './ToastContext'
 
@@ -16,11 +16,15 @@ interface DataApi {
   links: BookShelf[]
   goals: Goal[]
   days: ReadingDay[]
+  logs: ReadingLog[]
   reload: (opts?: { silent?: boolean }) => Promise<void>
   addBook: (input: BookInput) => Promise<Book | null>
   updateBook: (id: string, patch: Partial<BookInput>) => Promise<Book | null>
   deleteBook: (id: string) => Promise<boolean>
-  setProgress: (book: Book, page: number) => Promise<void>
+  /** Moves the bookmark; resolves to the saved book (null if nothing changed or it failed). */
+  setProgress: (book: Book, page: number) => Promise<Book | null>
+  /** The colophon: marks the book as read with its rating, end date and closing line. */
+  closeBook: (book: Book, info: { rating: number | null; end_date: string; colophon: string | null }) => Promise<Book | null>
   changeStatus: (book: Book, status: Status) => Promise<void>
   addNote: (bookId: string, kind: NoteKind, content: string, page: number | null) => Promise<boolean>
   updateNote: (id: string, content: string, page: number | null) => Promise<boolean>
@@ -70,6 +74,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [links, setLinks] = useState<BookShelf[]>([])
   const [goals, setGoals] = useState<Goal[]>([])
   const [days, setDays] = useState<ReadingDay[]>([])
+  const [logs, setLogs] = useState<ReadingLog[]>([])
 
   const fail = useCallback((what: string, e: unknown) => {
     const msg = e && typeof e === 'object' && 'message' in e ? String((e as { message: string }).message) : ''
@@ -88,13 +93,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLoadError(null)
     }
     try {
-      const [b, n, s, l, g, d] = await Promise.all([
+      const [b, n, s, l, g, d, rl] = await Promise.all([
         fetchAll<Book>('books', 'created_at'),
         fetchAll<Note>('notes', 'created_at'),
         fetchAll<Shelf>('shelves', 'name', true),
         fetchAll<BookShelf>('book_shelves', 'book_id', true),
         fetchAll<Goal>('goals', 'year'),
         fetchAll<ReadingDay>('reading_days', 'day'),
+        // the diary is optional: an older database without the table still loads
+        fetchAll<ReadingLog>('reading_log', 'created_at', true).catch((e) => { console.error(e); return [] as ReadingLog[] }),
       ])
       setBooks(b)
       setNotes(n)
@@ -102,6 +109,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLinks(l)
       setGoals(g)
       setDays(d)
+      setLogs(rl)
       setLoadError(null)
     } catch (e) {
       if (silent) { console.error(e); return }
@@ -118,7 +126,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (userId) reload()
     else {
-      setBooks([]); setNotes([]); setShelves([]); setLinks([]); setGoals([]); setDays([])
+      setBooks([]); setNotes([]); setShelves([]); setLinks([]); setGoals([]); setDays([]); setLogs([])
     }
   }, [userId, reload])
 
@@ -166,7 +174,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [books, fail, fillSpineColor])
 
   const api = useMemo<DataApi>(() => ({
-    loading, loadError, books, notes, shelves, links, goals, days, reload, updateBook,
+    loading, loadError, books, notes, shelves, links, goals, days, logs, reload, updateBook,
 
     async addBook(input) {
       const order = books.reduce((m, b) => Math.max(m, b.shelf_order ?? 0), 0) + 1
@@ -184,28 +192,46 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setBooks((prev) => prev.filter((b) => b.id !== id))
       setNotes((prev) => prev.filter((n) => n.book_id !== id))
       setLinks((prev) => prev.filter((l) => l.book_id !== id))
+      setLogs((prev) => prev.filter((l) => l.book_id !== id))
       return true
     },
 
     async setProgress(book, page) {
       const max = book.pages ?? Number.MAX_SAFE_INTEGER
       const p = Math.max(0, Math.min(max, Math.round(page || 0)))
-      if (p === book.current_page) return
+      if (p === book.current_page) return null
       const patch: Partial<BookInput> = { current_page: p }
-      if (book.status === 'quero_ler' && p > 0) {
+      if ((book.status === 'quero_ler' || book.status === 'abandonado') && p > 0) {
         patch.status = 'lendo'
         patch.start_date = book.start_date ?? today()
       }
-      const finished = book.pages != null && p >= book.pages && book.status !== 'lido'
-      if (finished) {
-        patch.status = 'lido'
-        patch.end_date = book.end_date ?? today()
-        patch.start_date = book.start_date ?? patch.start_date ?? null
-      }
+      if (book.status !== 'lido' && !book.start_date && p > 0) patch.start_date = today()
       const saved = await updateBook(book.id, patch)
-      if (!saved) return
-      if (p > book.current_page) void recordDay(p - book.current_page)
-      if (finished) toast('Livro concluído! Marcado como lido.')
+      if (!saved) return null
+      if (p > book.current_page) {
+        void recordDay(p - book.current_page)
+        const { data, error } = await db().from('reading_log').insert({ book_id: book.id, day: today(), from_page: book.current_page, to_page: p }).select().single()
+        if (error) console.error(error)
+        else setLogs((prev) => [...prev, data as ReadingLog])
+      }
+      return saved
+    },
+
+    async closeBook(book, info) {
+      const patch: Partial<BookInput> = {
+        status: 'lido',
+        end_date: info.end_date,
+        start_date: book.start_date ?? (info.end_date < today() ? info.end_date : today()),
+        rating: info.rating,
+        colophon: info.colophon?.trim() || null,
+      }
+      if (book.pages) patch.current_page = book.pages
+      const saved = await updateBook(book.id, patch)
+      if (saved) {
+        if (book.pages && book.pages > book.current_page) void recordDay(0)
+        toast('Livro fechado. Mais um na prateleira do ano!')
+      }
+      return saved
     },
 
     async changeStatus(book, status) {
@@ -345,7 +371,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       return updated
     },
-  }), [loading, loadError, books, notes, shelves, links, goals, days, reload, updateBook, fail, fillSpineColor, recordDay, toast, userId])
+  }), [loading, loadError, books, notes, shelves, links, goals, days, logs, reload, updateBook, fail, fillSpineColor, recordDay, toast, userId])
 
   return <DataContext.Provider value={api}>{children}</DataContext.Provider>
 }

@@ -51,6 +51,8 @@ alter table public.books add column if not exists loaned_at date;
 alter table public.books add column if not exists spine_color text;
 alter table public.books add column if not exists shelf_order integer;
 alter table public.books add column if not exists updated_at timestamptz not null default now();
+-- Versão 1.1: a frase que fica, escrita ao fechar o livro (colofão)
+alter table public.books add column if not exists colophon text;
 
 alter table public.books drop constraint if exists books_status_check;
 alter table public.books add constraint books_status_check
@@ -138,6 +140,24 @@ create table if not exists public.reading_days (
 );
 
 -- ---------------------------------------------------------------------
+-- Diário de leitura: cada vez que a página do livro avança
+-- (versão 1.1; alimenta o diário na página do livro)
+-- ---------------------------------------------------------------------
+create table if not exists public.reading_log (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  book_id uuid not null references public.books(id) on delete cascade,
+  day date not null default current_date,
+  from_page integer not null default 0,
+  to_page integer not null,
+  created_at timestamptz not null default now(),
+  check (from_page >= 0 and to_page >= from_page)
+);
+
+create index if not exists reading_log_user_id_idx on public.reading_log(user_id);
+create index if not exists reading_log_book_id_idx on public.reading_log(book_id);
+
+-- ---------------------------------------------------------------------
 -- Segurança: cada pessoa só vê e altera os próprios dados
 -- ---------------------------------------------------------------------
 alter table public.books enable row level security;
@@ -146,6 +166,7 @@ alter table public.shelves enable row level security;
 alter table public.book_shelves enable row level security;
 alter table public.goals enable row level security;
 alter table public.reading_days enable row level security;
+alter table public.reading_log enable row level security;
 
 -- Políticas antigas (versão inicial do projeto)
 drop policy if exists "books_select_own" on public.books;
@@ -181,6 +202,10 @@ drop policy if exists "reading_days_own" on public.reading_days;
 create policy "reading_days_own" on public.reading_days
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+drop policy if exists "reading_log_own" on public.reading_log;
+create policy "reading_log_own" on public.reading_log
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
 -- ---------------------------------------------------------------------
 -- Permissões de acesso pela API
 -- Projetos novos do Supabase não liberam as tabelas para usuários logados
@@ -194,5 +219,6 @@ grant select, insert, update, delete on
   public.shelves,
   public.book_shelves,
   public.goals,
-  public.reading_days
+  public.reading_days,
+  public.reading_log
 to authenticated;

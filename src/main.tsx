@@ -14,6 +14,8 @@ import { Notes } from './pages/Notes'
 import { Settings } from './pages/Settings'
 import { Shelf } from './pages/Shelf'
 import { Stats } from './pages/Stats'
+import { Complete } from './pages/Complete'
+import { Yearbook } from './pages/Yearbook'
 import { isConfigured } from './lib/supabase'
 import { syncThemeColor } from './lib/theme'
 import { registerSW } from 'virtual:pwa-register'
@@ -42,6 +44,8 @@ function App() {
             <Route path="notas" element={<Notes />} />
             <Route path="numeros" element={<Stats />} />
             <Route path="ajustes" element={<Settings />} />
+            <Route path="anuario/:year" element={<Yearbook />} />
+            <Route path="completar" element={<Complete />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

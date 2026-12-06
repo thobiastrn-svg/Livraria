@@ -92,6 +92,16 @@ export function Stats() {
         </Link>
       ) : null}
 
+      {st.read.length > 0 && (
+        <Link to={`/anuario/${year}`} className="exlibris mt-3 flex items-center justify-between gap-3 px-5 py-4">
+          <span>
+            <span className="block font-serif text-[13px] italic text-faint">— Anuário —</span>
+            <span className="mt-0.5 block font-serif text-[20px]">O ano de {year} em livros</span>
+          </span>
+          <Icon name="chev" />
+        </Link>
+      )}
+
       <section className="mt-3 grid grid-cols-2 gap-3">
         <Kpi value={String(st.read.length)} label={st.read.length === 1 ? 'livro lido' : 'livros lidos'} />
         <Kpi value={st.pages.toLocaleString('pt-BR')} label="páginas" />
