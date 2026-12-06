@@ -134,8 +134,9 @@
 
 @layer base {
   * { min-width: 0; }
-  html, body { background: var(--bg); color: var(--ink); }
-  body { background-image: var(--glow); background-repeat: no-repeat; }
+  /* the page colour lives on html so the ambient layer (z-index -1) can sit between it and the content */
+  html { background-color: var(--bg); background-image: var(--glow); background-repeat: no-repeat; color: var(--ink); }
+  body { background: transparent; color: var(--ink); }
   body {
     margin: 0;
     font-family: var(--font-sans);
@@ -325,7 +326,7 @@ details[open] > summary::after { content: "−"; }
 .gl-fleuron { border: 0; font-size: 20px; line-height: 1; font-variant-emoji: text; }
 
 /* ---------- Living page: the room around the book ---------- */
-.ambient { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .amb-night { display: none; }
 .amb-beam { position: absolute; left: 38%; top: -10%; width: 52vw; max-width: 420px; min-width: 200px; height: 130%; transform: rotate(-28deg); transform-origin: top; background: linear-gradient(90deg, transparent, rgba(255, 236, 190, .5) 35%, rgba(255, 240, 205, .55) 60%, transparent); filter: blur(10px); animation: amb-beam 9s ease-in-out infinite; }
 .amb-mote { position: absolute; border-radius: 50%; background: #c9a86a; opacity: 0; animation-name: amb-drift; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform, opacity; }

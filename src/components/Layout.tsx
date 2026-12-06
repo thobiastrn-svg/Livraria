@@ -85,7 +85,7 @@ export function Layout() {
     <>
       <Ambient />
       <Sidebar pathname={pathname} />
-      <div className="relative z-[1] lg:pl-[248px]">
+      <div className="lg:pl-[248px]">
         <main className="mx-auto max-w-2xl px-6 pb-[120px] lg:max-w-4xl lg:px-10 lg:pb-16 lg:pt-6">
           {loadError && pathname !== '/' && (
             <div className="safe-top mt-3 rounded-lg bg-seal-soft p-4 text-sm text-seal" role="alert">
