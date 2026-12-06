@@ -118,13 +118,21 @@ export function looksLikeIsbn(q: string): boolean {
   return /^(97[89])?\d{9}[\dXx]$/.test(digits)
 }
 
-export async function searchBooks(query: string, signal?: AbortSignal): Promise<FoundBook[]> {
+export class RateLimitError extends Error {
+  constructor() {
+    super('Muitas buscas seguidas. Espere um minuto e tente de novo.')
+    this.name = 'RateLimitError'
+  }
+}
+
+export async function searchBooks(query: string, signal?: AbortSignal, lang?: string): Promise<FoundBook[]> {
   const q = query.trim()
   if (!q) return []
   const term = looksLikeIsbn(q) ? `isbn:${q.replace(/[-\s]/g, '')}` : q
-  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(term)}&maxResults=20&printType=books`
+  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(term)}&maxResults=20&printType=books${lang ? `&langRestrict=${lang}` : ''}`
   const res = await fetch(url, { signal })
-  if (!res.ok) throw new Error(res.status === 429 ? 'Muitas buscas seguidas. Espere um minuto e tente de novo.' : 'A busca de livros não respondeu. Tente de novo.')
+  if (res.status === 429) throw new RateLimitError()
+  if (!res.ok) throw new Error('A busca de livros não respondeu. Tente de novo.')
   const data = (await res.json()) as { items?: { id: string; volumeInfo: VolumeInfo }[] }
   return (data.items ?? []).map((i) => toFound(i.id, i.volumeInfo))
 }
@@ -132,4 +140,43 @@ export async function searchBooks(query: string, signal?: AbortSignal): Promise<
 export async function findByIsbn(isbn: string): Promise<FoundBook | null> {
   const results = await searchBooks(isbn)
   return results[0] ?? null
+}
+
+const fold = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+
+const STOP = new Set(['o', 'a', 'os', 'as', 'de', 'do', 'da', 'dos', 'das', 'e', 'um', 'uma', 'the', 'of', 'and', 'em', 'no', 'na', 'para'])
+
+function titleMatches(candidate: string, wanted: string): boolean {
+  const c = fold(candidate)
+  const w = fold(wanted)
+  if (!c || !w) return false
+  if (c === w || c.startsWith(w) || w.startsWith(c)) return true
+  const words = w.split(' ').filter((x) => x.length > 1 && !STOP.has(x))
+  if (!words.length) return false
+  const cw = new Set(c.split(' '))
+  return words.filter((x) => cw.has(x)).length / words.length >= 0.75
+}
+
+function authorMatches(candidate: string, wanted: string): boolean {
+  if (!wanted.trim()) return true
+  const c = fold(candidate)
+  return fold(wanted).split(' ').filter((x) => x.length > 2).some((x) => c.includes(x))
+}
+
+/** Finds the edition that really matches title (and author, when known), preferring Portuguese editions with a cover. */
+export async function findBestMatch(title: string, authors: string | null): Promise<FoundBook | null> {
+  const author = (authors ?? '').split(',')[0].trim()
+  const surname = author.split(/\s+/).pop() ?? ''
+  const queries: [string, string | undefined][] = [
+    [`intitle:${title}${surname ? ` inauthor:${surname}` : ''}`, 'pt'],
+    [`intitle:${title}${surname ? ` inauthor:${surname}` : ''}`, undefined],
+    [`${title} ${author}`, undefined],
+  ]
+  for (const [q, lang] of queries) {
+    const results = await searchBooks(q, undefined, lang)
+    const good = results.filter((r) => titleMatches(r.title, title) && authorMatches(r.authors, author))
+    if (good.length) return good.find((r) => r.cover_url && r.synopsis) ?? good.find((r) => r.cover_url) ?? good[0]
+  }
+  return null
 }

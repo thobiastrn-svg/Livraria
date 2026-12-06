@@ -120,6 +120,28 @@ function DataSection() {
     toast('Planilha exportada')
   }
 
+  const incomplete = books.filter((b) => !b.cover_url || !b.synopsis)
+
+  const completeAll = async () => {
+    setError(null)
+    setResult(null)
+    const list = [...incomplete]
+    setPhase({ label: 'Buscando capas e sinopses', done: 0, total: list.length })
+    try {
+      const n = await enrichBooks(list, (done) => setPhase({ label: 'Buscando capas e sinopses', done, total: list.length }))
+      const missing = list.length - n
+      setResult(`${n} livros completados.` + (missing ? ` ${missing} não foram encontrados com segurança; complete esses em Editar.` : ''))
+    } catch (err) {
+      setError(
+        err instanceof Error && err.name === 'RateLimitError'
+          ? 'A Google Books pediu uma pausa. Espere um minuto e toque de novo: o app continua de onde parou.'
+          : 'A busca parou no meio. Toque de novo para continuar.',
+      )
+    } finally {
+      setPhase(null)
+    }
+  }
+
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -151,6 +173,15 @@ function DataSection() {
 
   return (
     <div className="grid gap-3 rounded-[18px] bg-surface p-4">
+      <button type="button" onClick={completeAll} disabled={!!phase || !incomplete.length} className="flex min-h-12 items-center gap-3 rounded-[14px] bg-accent px-4 py-2 text-left font-semibold text-on-accent disabled:opacity-40">
+        <Icon name="search" />
+        <span>
+          Completar dados dos livros
+          <span className="block text-[13px] font-normal opacity-85">
+            {incomplete.length ? `${incomplete.length} sem capa ou sinopse · busca na Google Books` : 'Todos os livros estão completos'}
+          </span>
+        </span>
+      </button>
       <button type="button" onClick={exportCsv} disabled={!books.length} className="flex h-12 items-center gap-3 rounded-[14px] bg-surface2 px-4 font-semibold disabled:opacity-40">
         <Icon name="download" /> Exportar planilha (CSV)
       </button>

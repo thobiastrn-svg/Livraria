@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { db } from '../lib/supabase'
 import { extractSpineColor } from '../lib/color'
 import { today } from '../lib/dates'
-import { findByIsbn, searchBooks } from '../lib/googleBooks'
+import { RateLimitError, findBestMatch, findByIsbn } from '../lib/googleBooks'
 import type { Book, BookInput, BookShelf, Goal, Note, NoteKind, ReadingDay, Shelf, Status } from '../lib/types'
 import { useAuth } from './AuthContext'
 import { useToast } from './ToastContext'
@@ -295,7 +295,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       for (let i = 0; i < list.length; i++) {
         const b = list[i]
         try {
-          const found = b.isbn ? await findByIsbn(b.isbn) : (await searchBooks(`${b.title} ${b.authors ?? ''}`))[0]
+          const found = (b.isbn ? await findByIsbn(b.isbn) : null) ?? (await findBestMatch(b.title, b.authors))
           if (found) {
             const patch: Partial<BookInput> = {}
             if (!b.cover_url && found.cover_url) patch.cover_url = found.cover_url
@@ -315,6 +315,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
             }
           }
         } catch (e) {
+          if (e instanceof RateLimitError) throw new RateLimitError()
           console.error(e)
         }
         onProgress(i + 1)
