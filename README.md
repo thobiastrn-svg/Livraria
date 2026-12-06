@@ -34,9 +34,11 @@ Opcional: em **Authentication → Sign In / Providers → Email**, desligue **Co
 
 ### 3. Configurar o GitHub
 
-1. No repositório, vá em **Settings → Secrets and variables → Actions → aba Variables → New repository variable** e crie:
+1. Coloque a URL e a chave pública do projeto no arquivo [`.env.production`](.env.production):
    - `VITE_SUPABASE_URL` = a Project URL
-   - `VITE_SUPABASE_ANON_KEY` = a chave anon public
+   - `VITE_SUPABASE_ANON_KEY` = a chave **anon public** / **publishable**
+
+   Essas duas são públicas (vão dentro do app no navegador), então podem ficar no repositório. **Nunca** coloque ali a chave `service_role` ou `sb_secret`.
 2. Em **Settings → Pages**, em **Source**, escolha **GitHub Actions**.
 3. Junte (merge) a branch de desenvolvimento na `main`. Cada push na `main` publica o app automaticamente (aba **Actions**, fluxo “Publicar no GitHub Pages”). Para republicar sem mudar código, abra esse fluxo e clique em **Run workflow**.
 

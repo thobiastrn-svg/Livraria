@@ -135,8 +135,8 @@ export function SetupNeeded() {
         <li>Crie um projeto gratuito em supabase.com.</li>
         <li>No SQL Editor do Supabase, rode o script <code className="rounded bg-surface px-1.5">supabase/schema.sql</code>.</li>
         <li>
-          No GitHub, em Settings → Secrets and variables → Actions → Variables, crie <code className="rounded bg-surface px-1.5">VITE_SUPABASE_URL</code> e{' '}
-          <code className="rounded bg-surface px-1.5">VITE_SUPABASE_ANON_KEY</code>.
+          Preencha <code className="rounded bg-surface px-1.5">VITE_SUPABASE_URL</code> e
+          <code className="rounded bg-surface px-1.5">VITE_SUPABASE_ANON_KEY</code> no arquivo <code className="rounded bg-surface px-1.5">.env.production</code>.
         </li>
         <li>Em Actions, rode de novo o fluxo "Publicar no GitHub Pages".</li>
       </ol>
