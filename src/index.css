@@ -2,50 +2,58 @@
 
 :root {
   color-scheme: light;
-  --bg: #f7f8fa;
-  --surface: #ffffff;
-  --surface2: #eef0f4;
-  --ink: #171a21;
-  --muted: #5b6472;
-  --faint: #9aa3b8;
-  --line: #e2e5ea;
-  --line-strong: #cbd1da;
-  --accent: #d23b36;
-  --accent-600: #b52e2a;
-  --accent-soft: #fce8e6;
-  --on-accent: #ffffff;
-  --teal: #0f7a41;
-  --teal-soft: #e3f6ea;
-  --amber: #a3520a;
-  --amber-soft: #fbeedf;
-  --wood: #a9774f;
-  --case: #f1e9df;
-  --shadow-sm: 0 1px 2px rgba(23, 26, 33, .06);
-  --shadow-md: 0 6px 16px rgba(23, 26, 33, .08);
-  --shadow-lg: 0 16px 40px rgba(23, 26, 33, .14);
+  --bg: #f4eee3;
+  --surface: #fbf8f2;
+  --surface2: #eae1d1;
+  --ink: #1e1b16;
+  --muted: #6b6152;
+  --faint: #847764;
+  --line: #d9cfbe;
+  --line-strong: #c9bca5;
+  --accent: #1f4d3a;
+  --accent-600: #163828;
+  --accent-soft: #dfe7dc;
+  --on-accent: #f4eee3;
+  --teal: #2f6b57;
+  --teal-soft: #dde9e1;
+  --amber: #8a6a2c;
+  --amber-soft: #f1e6cc;
+  --seal: #8c2f2b;
+  --seal-soft: #f3dfd9;
+  --gold: #b08a3e;
+  --wood: #7a5a3e;
+  --wood-ink: #6b4f35;
+  --case: #eae1d1;
+  --shadow-sm: 0 1px 2px rgba(60, 40, 20, .06);
+  --shadow-md: 0 6px 16px rgba(60, 40, 20, .12);
+  --shadow-lg: 0 14px 32px rgba(60, 40, 20, .22);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #14161c;
-    --surface: #1c1f27;
-    --surface2: #0e1015;
-    --ink: #f1f3f8;
-    --muted: #aeb5c4;
-    --faint: #6c7486;
-    --line: #2b2f3a;
-    --line-strong: #3c4150;
-    --accent: #ff6f61;
-    --accent-600: #ff8a7e;
-    --accent-soft: #3a1714;
-    --on-accent: #2b0907;
-    --teal: #34d178;
-    --teal-soft: #0e2a18;
-    --amber: #f2a93d;
-    --amber-soft: #2e2008;
-    --wood: #5e4230;
-    --case: #1b1d22;
+    --bg: #13201a;
+    --surface: #1a2b23;
+    --surface2: #0f1a15;
+    --ink: #ede4d3;
+    --muted: #a89b84;
+    --faint: #8a7f6b;
+    --line: #2e4237;
+    --line-strong: #3e5548;
+    --accent: #d9b465;
+    --accent-600: #ebcb86;
+    --accent-soft: #2e2a1a;
+    --on-accent: #13201a;
+    --teal: #7fb79a;
+    --teal-soft: #1b3328;
+    --amber: #d9b465;
+    --amber-soft: #2e2a1a;
+    --seal: #e08a7e;
+    --seal-soft: #3a1f1b;
+    --gold: #d9b465;
+    --wood: #6b4e36;
+    --wood-ink: #c7a57c;
+    --case: #17261f;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
     --shadow-md: 0 6px 20px rgba(0, 0, 0, .45);
     --shadow-lg: 0 20px 48px rgba(0, 0, 0, .55);
@@ -54,24 +62,28 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #14161c;
-  --surface: #1c1f27;
-  --surface2: #0e1015;
-  --ink: #f1f3f8;
-  --muted: #aeb5c4;
-  --faint: #6c7486;
-  --line: #2b2f3a;
-  --line-strong: #3c4150;
-  --accent: #ff6f61;
-  --accent-600: #ff8a7e;
-  --accent-soft: #3a1714;
-  --on-accent: #2b0907;
-  --teal: #34d178;
-  --teal-soft: #0e2a18;
-  --amber: #f2a93d;
-  --amber-soft: #2e2008;
-  --wood: #5e4230;
-  --case: #1b1d22;
+  --bg: #13201a;
+  --surface: #1a2b23;
+  --surface2: #0f1a15;
+  --ink: #ede4d3;
+  --muted: #a89b84;
+  --faint: #8a7f6b;
+  --line: #2e4237;
+  --line-strong: #3e5548;
+  --accent: #d9b465;
+  --accent-600: #ebcb86;
+  --accent-soft: #2e2a1a;
+  --on-accent: #13201a;
+  --teal: #7fb79a;
+  --teal-soft: #1b3328;
+  --amber: #d9b465;
+  --amber-soft: #2e2a1a;
+  --seal: #e08a7e;
+  --seal-soft: #3a1f1b;
+  --gold: #d9b465;
+  --wood: #6b4e36;
+  --wood-ink: #c7a57c;
+  --case: #17261f;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
   --shadow-md: 0 6px 20px rgba(0, 0, 0, .45);
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, .55);
@@ -94,10 +106,14 @@
   --color-accent-soft: var(--accent-soft);
   --color-teal-soft: var(--teal-soft);
   --color-amber-soft: var(--amber-soft);
+  --color-seal: var(--seal);
+  --color-seal-soft: var(--seal-soft);
+  --color-gold: var(--gold);
+  --color-wood: var(--wood);
+  --color-wood-ink: var(--wood-ink);
   --shadow-card: var(--shadow-sm);
   --shadow-float: var(--shadow-lg);
-  --font-sans: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: Fraunces, Georgia, "Times New Roman", serif;
 }
 
@@ -116,7 +132,7 @@
   button { cursor: pointer; }
   input, select, textarea { font-size: 16px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  h1, h2, h3 { letter-spacing: -0.02em; }
+  h1, h2, h3 { letter-spacing: -0.01em; }
 }
 
 @utility no-scrollbar {
@@ -127,9 +143,9 @@
 @utility field {
   width: 100%;
   height: 46px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
   padding: 0 12px;
   color: var(--ink);
   outline: none;
@@ -208,7 +224,7 @@
 .spine.v1::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 3px; background: rgba(255,255,255,.35); }
 .spine.v2::before { content: ""; position: absolute; left: 0; right: 0; bottom: 22%; height: 6px; background: rgba(0,0,0,.22); }
 .spine.v0::before { content: ""; position: absolute; left: 0; right: 0; top: 3px; bottom: 3px; border-block: 1px solid rgba(255,255,255,.35); }
-.ribbon { position: absolute; left: calc(50% - 3px); width: 6px; height: 16px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); z-index: 1; }
+.ribbon { position: absolute; left: calc(50% - 3px); width: 6px; height: 16px; background: var(--seal); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); z-index: 1; }
 .lifted .spine, .lifted .cover-shell { transform: translateY(-12px); outline: 2px solid var(--accent); outline-offset: 2px; }
 .case-slot .cover-shell { transition: transform .2s; }
 
@@ -227,7 +243,17 @@ details > summary::-webkit-details-marker { display: none; }
 details > summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
 details[open] > summary::after { content: "−"; }
 
-/* Raised surfaces (cards, controls) get a fine border and soft shadow, Contiq style */
-.bg-surface { border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
-.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+/* Paper surfaces: a fine rule, almost no shadow */
+.bg-surface { border: 1px solid var(--line); }
+.eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.num { font-family: var(--font-serif); font-variant-numeric: lining-nums tabular-nums; font-weight: 400; }
+
+/* Literary motifs */
+.exlibris { position: relative; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.exlibris::before { content: ""; position: absolute; inset: 5px; border: 1px solid color-mix(in srgb, var(--line) 70%, var(--surface)); border-radius: 2px; pointer-events: none; }
+.chapter-rule { flex: 1; border-bottom: 1px dotted var(--line-strong); transform: translateY(-5px); }
+.dropcap::first-letter { float: left; font-family: var(--font-serif); font-style: normal; font-size: 3em; line-height: .82; margin: .08em .12em 0 0; color: var(--seal); }
+.fleuron { font-variant-emoji: text; text-align: center; font-family: var(--font-serif); font-size: 18px; color: var(--gold); }
+.bookmark { position: absolute; top: -4px; right: 14%; width: 10%; min-width: 7px; height: 32%; background: var(--seal); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); z-index: 2; pointer-events: none; }
+.mini-spine { display: block; width: 7px; border-radius: 1px; flex: none; }
+.mini-spine.empty { border: 1px dashed var(--line-strong); }

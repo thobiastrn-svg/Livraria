@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 
 export function ProgressBar({ value, className = 'h-1.5' }: { value: number; className?: string }) {
   return (
-    <div className={`overflow-hidden rounded-full bg-surface2 ${className}`} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+    <div className={`overflow-hidden rounded-full bg-line ${className}`} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
       <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${value}%` }} />
     </div>
   )
@@ -21,7 +21,7 @@ export function Ring({ done, goal, size = 68 }: { done: number; goal: number; si
         cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={8} strokeLinecap="round"
         className="stroke-accent" strokeDasharray={c} strokeDashoffset={c * (1 - f)} transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />
-      <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" fontFamily="JetBrains Mono, monospace">
+      <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fontSize="13" fontWeight="600" fill="currentColor" fontFamily="Fraunces, Georgia, serif">
         {Math.round(f * 100)}%
       </text>
     </svg>
@@ -63,14 +63,14 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   className?: string
 }) {
   return (
-    <div className={`grid auto-cols-fr grid-flow-col rounded-[12px] bg-surface2 p-1 ${className}`}>
+    <div className={`grid auto-cols-fr grid-flow-col rounded-full border border-line p-1 ${className}`}>
       {options.map(([k, label]) => (
         <button
           key={k}
           type="button"
           aria-pressed={value === k}
           onClick={() => onChange(k)}
-          className={`flex h-[38px] items-center justify-center rounded-[9px] px-1 text-[13px] font-semibold transition-colors ${value === k ? 'bg-surface text-ink' : 'text-muted'}`}
+          className={`flex h-[36px] items-center justify-center rounded-full px-1 text-[13px] font-semibold transition-colors ${value === k ? 'bg-ink text-bg' : 'text-muted hover:text-ink'}`}
         >
           {label}
         </button>
@@ -80,12 +80,12 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
 }
 
 export function Chip({ on, onClick, children, subtle }: { on?: boolean; onClick?: () => void; children: ReactNode; subtle?: boolean }) {
-  const base = 'flex-none whitespace-nowrap rounded-[10px] border font-medium transition-colors'
+  const base = 'flex-none whitespace-nowrap rounded-full border transition-colors'
   const size = subtle ? 'h-8 px-3 text-[13px]' : 'h-9 px-3.5 text-sm'
   const look = on
-    ? 'border-transparent bg-accent-soft font-semibold text-accent-600'
-    : subtle ? 'border-line text-muted' : 'border-line bg-surface text-ink'
-  if (!onClick) return <span className={`${base} ${size} ${look} inline-flex items-center`}>{children}</span>
+    ? 'border-ink bg-ink font-semibold text-bg'
+    : subtle ? 'border-line text-muted' : 'border-line-strong text-ink'
+  if (!onClick) return <span className={`${base} ${size} ${on ? look : 'border-transparent bg-surface2 text-ink'} inline-flex items-center`}>{children}</span>
   return (
     <button type="button" aria-pressed={!!on} onClick={onClick} className={`${base} ${size} ${look}`}>
       {children}
@@ -100,7 +100,7 @@ export function IconButton({ icon, label, onClick, solid }: { icon: Parameters<t
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`grid h-11 w-11 flex-none place-items-center rounded-[10px] ${solid ? 'bg-accent text-on-accent shadow-[var(--shadow-md)]' : 'bg-surface text-muted hover:text-ink'}`}
+      className={`grid h-11 w-11 flex-none place-items-center rounded-full ${solid ? 'bg-accent text-on-accent' : 'border border-line bg-surface text-muted hover:text-ink'}`}
     >
       <Icon name={icon} />
     </button>
@@ -112,35 +112,45 @@ export function BackHeader({ title, right }: { title?: string; right?: ReactNode
   return (
     <header className="safe-top flex items-center gap-3 pb-2">
       <IconButton icon="back" label="Voltar" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))} />
-      {title && <h1 className="flex-1 text-[22px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>}
+      {title && <h1 className="flex-1 font-serif text-[24px] font-normal leading-tight">{title}</h1>}
       {right}
     </header>
   )
 }
 
+/** Page title: small letter-spaced line on top, serif title below. */
 export function PageTitle({ title, subtitle, right }: { title: string; subtitle?: ReactNode; right?: ReactNode }) {
   return (
     <header className="safe-top flex items-end justify-between gap-3 pb-1">
       <div>
-        <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.015em]">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+        {subtitle && <p className="eyebrow">{subtitle}</p>}
+        <h1 className="mt-1 font-serif text-[34px] font-normal leading-[1.05]">{title}</h1>
       </div>
       {right}
     </header>
   )
 }
 
-export function SectionHead({ title, action }: { title: string; action?: ReactNode }) {
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
+
+/** Section heading styled as a book chapter: "Cap. II  Title ......" */
+export function SectionHead({ title, action, chapter }: { title: string; action?: ReactNode; chapter?: number }) {
   return (
-    <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="text-[17px] font-bold tracking-[-0.01em]">{title}</h2>
+    <div className="mb-3 flex items-baseline gap-2.5">
+      {chapter ? <span className="font-serif text-[13px] tracking-[.08em] text-seal">CAP. {ROMAN[chapter - 1] ?? chapter}</span> : null}
+      <h2 className="font-serif text-[22px] font-normal leading-tight">{title}</h2>
+      <span className="chapter-rule" aria-hidden="true" />
       {action}
     </div>
   )
 }
 
+export function Fleuron() {
+  return <p className="fleuron my-6" aria-hidden="true">❦</p>
+}
+
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="px-3 py-12 text-center text-muted">{children}</div>
+  return <div className="px-3 py-12 text-center font-serif text-[17px] italic text-muted">{children}</div>
 }
 
 export function SearchField({ value, onChange, placeholder, label, autoFocus, onEnter }: {
@@ -152,7 +162,7 @@ export function SearchField({ value, onChange, placeholder, label, autoFocus, on
   onEnter?: () => void
 }) {
   return (
-    <label className="flex h-11 flex-1 items-center gap-2 rounded-[10px] bg-surface2 px-3.5 text-faint focus-within:ring-2 focus-within:ring-accent/40">
+    <label className="flex h-11 flex-1 items-center gap-2.5 border-b border-line-strong px-0.5 text-muted focus-within:border-accent">
       <Icon name="search" size={18} />
       <input
         type="search"
@@ -162,7 +172,7 @@ export function SearchField({ value, onChange, placeholder, label, autoFocus, on
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter() } }}
-        className="h-full flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-faint"
+        className="h-full flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-faint"
       />
     </label>
   )

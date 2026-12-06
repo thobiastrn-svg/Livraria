@@ -145,7 +145,7 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
         </>
       )}
 
-      <details className="mt-5 rounded-2xl bg-surface p-4" open={Boolean(initial.purchase_place || initial.publisher)}>
+      <details className="mt-5 rounded-lg bg-surface p-4" open={Boolean(initial.purchase_place || initial.publisher)}>
         <summary className="cursor-pointer font-semibold">Mais detalhes</summary>
         <div className="mt-3 grid grid-cols-2 gap-2.5">
           <Field label="ISBN">
@@ -166,12 +166,12 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
         </div>
       </details>
 
-      {error && <p className="mt-4 rounded-xl bg-accent-soft px-3 py-2.5 text-sm text-accent-600" role="alert">{error}</p>}
+      {error && <p className="mt-4 rounded-lg bg-seal-soft px-3 py-2.5 text-sm text-seal" role="alert">{error}</p>}
 
       <button
         type="submit"
         disabled={saving}
-        className="mt-5 h-[52px] w-full rounded-2xl bg-accent text-[15px] font-semibold text-on-accent disabled:opacity-60"
+        className="mt-5 h-[52px] w-full rounded-full bg-accent text-[15px] font-semibold text-on-accent disabled:opacity-60"
       >
         {saving ? 'Salvando…' : submitLabel}
       </button>

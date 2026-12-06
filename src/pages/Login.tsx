@@ -37,7 +37,7 @@ export function Login() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10">
       <img src="icon.svg" alt="" className="h-16 w-16" />
-      <h1 className="mt-5 text-[32px] font-bold leading-tight">Minha Livraria</h1>
+      <h1 className="mt-5 font-serif text-[36px] font-normal leading-tight">Minha <i className="text-accent">Livraria</i></h1>
       <p className="mt-1 text-muted">Seus livros, leituras e anotações num só lugar.</p>
 
       {mode !== 'reset' && (
@@ -48,7 +48,7 @@ export function Login() {
           options={[['login', 'Entrar'], ['signup', 'Criar conta']]}
         />
       )}
-      {mode === 'reset' && <h2 className="mt-8 text-xl font-semibold">Recuperar senha</h2>}
+      {mode === 'reset' && <h2 className="mt-8 font-serif text-[22px] font-normal">Recuperar senha</h2>}
 
       <form onSubmit={submit} className="mt-5 grid gap-3">
         <label className="grid gap-1 text-[13px] font-medium text-muted">
@@ -69,9 +69,9 @@ export function Login() {
             />
           </label>
         )}
-        {error && <p className="rounded-xl bg-accent-soft px-3 py-2.5 text-sm text-accent-600" role="alert">{error}</p>}
-        {info && <p className="rounded-xl bg-teal-soft px-3 py-2.5 text-sm text-teal" role="status">{info}</p>}
-        <button type="submit" disabled={busy} className="mt-1 h-12 rounded-[10px] bg-accent font-semibold text-on-accent disabled:opacity-60">
+        {error && <p className="rounded-lg bg-seal-soft px-3 py-2.5 text-sm text-seal" role="alert">{error}</p>}
+        {info && <p className="rounded-lg bg-teal-soft px-3 py-2.5 text-sm text-teal" role="status">{info}</p>}
+        <button type="submit" disabled={busy} className="mt-1 h-12 rounded-full bg-accent font-semibold text-on-accent disabled:opacity-60">
           {busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : mode === 'signup' ? 'Criar conta' : 'Enviar link'}
         </button>
       </form>
@@ -108,14 +108,14 @@ export function NewPassword() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5">
-      <h1 className="text-[28px] font-bold">Crie uma nova senha</h1>
+      <h1 className="font-serif text-[30px] font-normal">Crie uma nova senha</h1>
       <form onSubmit={submit} className="mt-6 grid gap-3">
         <label className="grid gap-1 text-[13px] font-medium text-muted">
           Nova senha
           <input className="field" type="password" autoComplete="new-password" minLength={6} required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        {error && <p className="rounded-xl bg-accent-soft px-3 py-2.5 text-sm text-accent-600" role="alert">{error}</p>}
-        <button type="submit" disabled={busy} className="h-12 rounded-[10px] bg-accent font-semibold text-on-accent disabled:opacity-60">
+        {error && <p className="rounded-lg bg-seal-soft px-3 py-2.5 text-sm text-seal" role="alert">{error}</p>}
+        <button type="submit" disabled={busy} className="h-12 rounded-full bg-accent font-semibold text-on-accent disabled:opacity-60">
           {busy ? 'Salvando…' : 'Salvar senha'}
         </button>
       </form>
@@ -127,7 +127,7 @@ export function SetupNeeded() {
   return (
     <div className="mx-auto max-w-xl px-5 py-12">
       <img src="icon.svg" alt="" className="h-14 w-14" />
-      <h1 className="mt-5 text-[28px] font-bold leading-tight">Falta conectar o banco de dados</h1>
+      <h1 className="mt-5 font-serif text-[30px] font-normal leading-tight">Falta conectar o banco de dados</h1>
       <p className="mt-3 text-muted">
         O app foi publicado, mas ainda não sabe qual projeto do Supabase usar. Siga os passos do arquivo README.md do repositório:
       </p>

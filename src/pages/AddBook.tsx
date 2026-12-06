@@ -100,7 +100,7 @@ export function AddBook() {
         <IconButton icon="scan" label="Ler código de barras com a câmera" solid onClick={() => setScanning(true)} />
       </div>
 
-      {searchError && <p className="mt-4 rounded-xl bg-accent-soft px-3 py-2.5 text-sm text-accent-600" role="alert">{searchError}</p>}
+      {searchError && <p className="mt-4 rounded-lg bg-seal-soft px-3 py-2.5 text-sm text-seal" role="alert">{searchError}</p>}
 
       <div className="mt-2" aria-live="polite">
         {searching && <p className="py-3 text-sm text-muted">Buscando…</p>}

@@ -143,7 +143,7 @@ export function Shelf() {
         title="Estante"
         subtitle={`${books.length} ${books.length === 1 ? 'livro' : 'livros'}${books.some((b) => b.loaned_to) ? ` · ${books.filter((b) => b.loaned_to).length} emprestado` : ''}`}
         right={
-          <div className="flex gap-0.5 rounded-[10px] bg-surface p-1">
+          <div className="flex gap-0.5 rounded-full border border-line p-1">
             {viewIcons.map(([v, icon, label]) => (
               <button
                 key={v}
@@ -151,7 +151,7 @@ export function Shelf() {
                 aria-label={label}
                 aria-pressed={view === v}
                 onClick={() => { setView(v); setArranging(false); setLifted(null) }}
-                className={`grid h-9 w-[38px] place-items-center rounded-[10px] ${view === v ? 'bg-bg text-ink shadow-[0_1px_3px_rgba(0,0,0,.12)]' : 'text-muted'}`}
+                className={`grid h-9 w-[38px] place-items-center rounded-full ${view === v ? 'bg-accent text-on-accent' : 'text-muted'}`}
               >
                 <Icon name={icon} size={20} />
               </button>
@@ -194,11 +194,11 @@ export function Shelf() {
         </>
       ) : (
         <div className="mt-3 flex justify-between gap-2">
-          <select aria-label="Formato" value={format} onChange={(e) => setFormat(e.target.value as 'all' | Format)} className="h-[38px] rounded-xl border border-line bg-bg px-2.5 text-sm">
+          <select aria-label="Formato" value={format} onChange={(e) => setFormat(e.target.value as 'all' | Format)} className="h-[38px] rounded-lg border border-line bg-bg px-2.5 text-sm">
             <option value="all">Todos os formatos</option>
             {FORMATS.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
           </select>
-          <select aria-label="Ordenar" value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-[38px] rounded-xl border border-line bg-bg px-2.5 text-sm">
+          <select aria-label="Ordenar" value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-[38px] rounded-lg border border-line bg-bg px-2.5 text-sm">
             <option value="rec">Mais recentes</option>
             <option value="tit">Título</option>
             <option value="aut">Autor</option>
@@ -219,14 +219,14 @@ export function Shelf() {
       ) : view === 'case' ? (
         <>
           {arranging && (
-            <p className="mt-3.5 rounded-xl bg-accent-soft px-3 py-2.5 text-sm">
+            <p className="mt-3.5 rounded-lg bg-accent-soft px-3 py-2.5 text-sm">
               Toque num livro para pegá-lo. Depois toque no livro que deve ficar à direita dele, ou em Fim.
             </p>
           )}
           {groups.map(([name, list]) => (
             <section key={name}>
-              <div className="mb-2 mt-5 flex items-baseline justify-between">
-                <h2 className="text-lg font-semibold">{name}</h2>
+              <div className="mb-2 mt-6 flex items-baseline justify-between">
+                <h2 className="font-serif text-[18px] italic text-wood-ink">{name}</h2>
                 <span className="text-sm text-muted">{list.length} {list.length === 1 ? 'livro' : 'livros'}</span>
               </div>
               <div className={`case ${mode}`}>
@@ -301,6 +301,6 @@ function SpineSlot({ book, lifted, onTap }: { book: Book; lifted: boolean; onTap
 }
 
 export function StatusPill({ status }: { status: Status }) {
-  const look = status === 'lendo' ? 'bg-accent/15 text-accent' : status === 'lido' ? 'bg-teal/15 text-teal' : 'bg-surface2 text-ink'
+  const look = status === 'lendo' ? 'bg-seal-soft text-seal' : status === 'lido' ? 'bg-accent-soft text-accent' : 'bg-surface2 text-ink'
   return <span className={`rounded-full px-2 py-px text-xs font-semibold ${look}`}>{STATUS_LABEL[status]}</span>
 }

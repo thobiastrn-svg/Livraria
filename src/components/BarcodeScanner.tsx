@@ -61,14 +61,14 @@ export function BarcodeScanner({ onResult, onClose }: Props) {
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white" role="dialog" aria-label="Ler código de barras">
       <div className="safe-top flex items-center justify-between px-4 pb-3">
         <p className="font-semibold">Aponte para o código de barras</p>
-        <button type="button" onClick={onClose} aria-label="Fechar" className="grid h-11 w-11 place-items-center rounded-2xl bg-white/15">
+        <button type="button" onClick={onClose} aria-label="Fechar" className="grid h-11 w-11 place-items-center rounded-lg bg-white/15">
           <Icon name="x" />
         </button>
       </div>
       <div className="relative flex-1 overflow-hidden">
         <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" playsInline muted />
-        <div className="absolute inset-x-8 top-1/2 h-32 -translate-y-1/2 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,.45)]" />
-        {error && <p className="absolute inset-x-6 bottom-10 rounded-2xl bg-black/80 p-4 text-center text-sm">{error}</p>}
+        <div className="absolute inset-x-8 top-1/2 h-32 -translate-y-1/2 rounded-lg border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,.45)]" />
+        {error && <p className="absolute inset-x-6 bottom-10 rounded-lg bg-black/80 p-4 text-center text-sm">{error}</p>}
       </div>
       <p className="safe-bottom px-6 pt-3 text-center text-sm text-white/75">Funciona com o código que começa com 978 ou 979, no verso do livro.</p>
     </div>

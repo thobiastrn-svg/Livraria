@@ -19,7 +19,7 @@ export function isDark(): boolean {
 
 export function syncThemeColor() {
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', isDark() ? '#14161c' : '#f7f8fa')
+  if (meta) meta.setAttribute('content', isDark() ? '#13201a' : '#f4eee3')
 }
 
 export function applyTheme(mode: ThemeMode) {

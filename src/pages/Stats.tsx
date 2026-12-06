@@ -10,9 +10,9 @@ import { FORMAT_LABEL } from '../lib/types'
 
 function Kpi({ value, label }: { value: string; label: string }) {
   return (
-    <div className="flex flex-col gap-2 rounded-[16px] bg-surface p-4">
+    <div className="flex flex-col gap-2 rounded-lg bg-surface p-4">
       <p className="eyebrow">{label}</p>
-      <p className="num text-[24px] font-semibold leading-none">{value}</p>
+      <p className="num text-[28px] leading-none">{value}</p>
     </div>
   )
 }
@@ -20,7 +20,7 @@ function Kpi({ value, label }: { value: string; label: string }) {
 function Bars({ rows }: { rows: [string, number][] }) {
   const max = Math.max(1, ...rows.map((r) => r[1]))
   return (
-    <div className="grid gap-3 rounded-[16px] bg-surface p-4">
+    <div className="grid gap-3 rounded-lg bg-surface p-4">
       {rows.map(([label, n]) => (
         <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
           <span className="truncate text-sm">{label}</span>
@@ -62,12 +62,12 @@ export function Stats() {
         title="Números"
         subtitle="Seu ano em leitura"
         right={
-          <div className="flex items-center gap-1 rounded-[10px] bg-surface p-1">
-            <button type="button" aria-label="Ano anterior" disabled={idx >= years.length - 1} onClick={() => setYear(years[idx + 1])} className="grid h-9 w-9 place-items-center rounded-[10px] disabled:opacity-30">
+          <div className="flex items-center gap-1 rounded-full border border-line p-1">
+            <button type="button" aria-label="Ano anterior" disabled={idx >= years.length - 1} onClick={() => setYear(years[idx + 1])} className="grid h-9 w-9 place-items-center rounded-full disabled:opacity-30">
               <Icon name="back" size={18} />
             </button>
-            <b className="num min-w-12 text-center text-sm">{year}</b>
-            <button type="button" aria-label="Próximo ano" disabled={idx <= 0} onClick={() => setYear(years[idx - 1])} className="grid h-9 w-9 rotate-180 place-items-center rounded-[10px] disabled:opacity-30">
+            <b className="num min-w-12 text-center text-[17px]">{year}</b>
+            <button type="button" aria-label="Próximo ano" disabled={idx <= 0} onClick={() => setYear(years[idx - 1])} className="grid h-9 w-9 rotate-180 place-items-center rounded-full disabled:opacity-30">
               <Icon name="back" size={18} />
             </button>
           </div>
@@ -75,19 +75,19 @@ export function Stats() {
       />
 
       {goal ? (
-        <section className="mt-5 rounded-[16px] bg-surface p-4">
+        <section className="mt-5 rounded-lg bg-surface p-4">
           <div className="flex items-baseline justify-between">
-            <span className="font-semibold">Meta de {year}</span>
+            <span className="font-serif text-[19px]">Meta de {year}</span>
             <span className="text-sm text-muted">{st.read.length} de {goal} livros</span>
           </div>
           <ProgressBar value={Math.min(100, (st.read.length / goal) * 100)} className="mt-3 h-2.5" />
           <p className="mt-2 text-[13px] text-muted">
-            {st.read.length >= goal ? 'Meta batida! 🎉' : year === thisYear ? `Faltam ${goal - st.read.length} livros.` : 'Meta não alcançada.'}
+            {st.read.length >= goal ? 'Meta batida. Prateleira do ano completa!' : year === thisYear ? `Faltam ${goal - st.read.length} livros.` : 'Meta não alcançada.'}
           </p>
         </section>
       ) : year === thisYear ? (
-        <Link to="/ajustes" className="mt-5 flex items-center justify-between rounded-[16px] bg-surface p-4">
-          <span className="font-semibold">Definir uma meta para {year}</span>
+        <Link to="/ajustes" className="mt-5 flex items-center justify-between rounded-lg bg-surface p-4">
+          <span className="font-serif text-[18px]">Definir uma meta para {year}</span>
           <Icon name="chev" />
         </Link>
       ) : null}
@@ -107,13 +107,13 @@ export function Stats() {
         <>
           <section className="mt-7">
             <SectionHead title="Livros por mês" />
-            <div className="rounded-[16px] bg-surface p-4">
+            <div className="rounded-lg bg-surface p-4">
               <div className="flex h-32 items-end gap-1.5">
                 {st.byMonth.map((n, i) => (
                   <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
                     {n > 0 && <span className="text-[11px] font-semibold">{n}</span>}
                     <div
-                      className={`w-full rounded-t-md ${i === best ? 'bg-accent' : 'bg-teal/70'}`}
+                      className={`w-full rounded-t-md ${i === best ? 'bg-seal' : 'bg-accent/70'}`}
                       style={{ height: n ? `${(n / maxMonth) * 100}%` : 3, opacity: n ? 1 : 0.25 }}
                     />
                   </div>

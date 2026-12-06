@@ -1,12 +1,11 @@
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
-import { Chip, Empty, IconButton, ProgressBar, Segmented, Stars } from '../components/ui'
-import { bookColors } from '../lib/color'
+import { Chip, Empty, IconButton, ProgressBar, SectionHead, Segmented, Stars } from '../components/ui'
 import { daysBetween, fmtDate, today } from '../lib/dates'
 import { pct } from '../lib/stats'
 import { FORMAT_LABEL, STATUS_LABEL, STATUS_ORDER, type Note, type NoteKind } from '../lib/types'
@@ -43,7 +42,6 @@ export function BookDetail() {
   const quotes = bookNotes.filter((n) => n.kind === 'citacao')
   const bookShelfIds = new Set(links.filter((l) => l.book_id === book.id).map((l) => l.shelf_id))
   const days = book.start_date && book.end_date && book.end_date >= book.start_date ? daysBetween(book.start_date, book.end_date) : 0
-  const [c1] = bookColors(book.title, book.spine_color)
 
   const step = async (delta: number) => data.setProgress(book, book.current_page + delta)
 
@@ -103,20 +101,22 @@ export function BookDetail() {
   return (
     <>
       <div
-        className="safe-top -mx-4 grid justify-items-center px-4 pb-6"
-        style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${c1} 32%, var(--bg)), var(--bg))` } as CSSProperties}
+        className="safe-top -mx-4 grid justify-items-center bg-surface2 px-4 pb-6 lg:mx-0 lg:rounded-lg"
       >
         <div className="mb-2 flex w-full justify-between">
           <IconButton icon="back" label="Voltar" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/estante'))} />
-          <Link to={`/livro/${book.id}/editar`} aria-label="Editar livro" className="grid h-11 w-11 place-items-center rounded-[10px] bg-surface">
+          <Link to={`/livro/${book.id}/editar`} aria-label="Editar livro" className="grid h-11 w-11 place-items-center rounded-full border border-line bg-surface">
             <Icon name="edit" />
           </Link>
         </div>
-        <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={150} className="shadow-[0_14px_30px_rgba(0,0,0,.3)]" />
+        <span className="relative">
+          <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={140} className="shadow-[var(--shadow-lg)]" />
+          {book.status === 'lendo' && <i className="bookmark" />}
+        </span>
       </div>
 
-      <div className="grid justify-items-center gap-1 text-center">
-        <h1 className="text-[26px] font-bold leading-tight">{book.title}</h1>
+      <div className="mt-4 grid justify-items-center gap-1 text-center">
+        <h1 className="font-serif text-[28px] font-normal leading-tight">{book.title}</h1>
         {book.authors && <p className="text-muted">{book.authors}</p>}
         <Stars value={book.rating} onChange={(v) => data.updateBook(book.id, { rating: v })} />
       </div>
@@ -129,7 +129,7 @@ export function BookDetail() {
       />
 
       {book.status !== 'quero_ler' && (
-        <div className="mt-3 rounded-[16px] bg-surface p-4">
+        <div className="mt-3 rounded-lg bg-surface p-4">
           {book.pages ? (
             <>
               <div className="flex justify-between text-sm">
@@ -138,7 +138,7 @@ export function BookDetail() {
               </div>
               <ProgressBar value={pct(book)} className="my-3 h-1.5" />
               <div className="flex items-center gap-2">
-                <button type="button" onClick={() => step(-10)} className="h-11 w-12 flex-none rounded-xl bg-bg font-semibold" aria-label="Voltar 10 páginas">−10</button>
+                <button type="button" onClick={() => step(-10)} className="h-11 w-12 flex-none rounded-full border border-line bg-bg font-semibold" aria-label="Voltar 10 páginas">−10</button>
                 <label className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-sm text-muted">
                   Página
                   <input
@@ -150,11 +150,11 @@ export function BookDetail() {
                     onChange={(e) => setPageInput(e.target.value)}
                     onBlur={commitPage}
                     onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                    className="h-11 w-16 rounded-xl border border-line bg-bg text-center font-semibold text-ink"
+                    className="h-11 w-16 rounded-lg border border-line bg-bg text-center font-serif text-[17px] text-ink"
                   />
                   de {book.pages}
                 </label>
-                <button type="button" onClick={() => step(10)} className="h-11 w-12 flex-none rounded-xl bg-bg font-semibold" aria-label="Avançar 10 páginas">+10</button>
+                <button type="button" onClick={() => step(10)} className="h-11 w-12 flex-none rounded-full border border-line bg-bg font-semibold" aria-label="Avançar 10 páginas">+10</button>
               </div>
             </>
           ) : (
@@ -188,18 +188,18 @@ export function BookDetail() {
         </div>
       )}
 
-      <section className="mt-6">
-        <h2 className="text-lg font-semibold">Sinopse</h2>
+      <section className="mt-7">
+        <SectionHead title="Sinopse" />
         {book.synopsis ? (
           <>
-            <p className={`mt-2 whitespace-pre-line text-[15px] ${openSyn ? '' : 'line-clamp-4'}`}>{book.synopsis}</p>
+            <p className={`dropcap whitespace-pre-line font-serif text-[16px] leading-[1.6] ${openSyn ? '' : 'line-clamp-4'}`}>{book.synopsis}</p>
             <button type="button" onClick={() => setOpenSyn(!openSyn)} className="py-1.5 text-sm font-semibold text-accent">
               {openSyn ? 'Ler menos' : 'Ler mais'}
             </button>
           </>
         ) : (
-          <div className="mt-2 rounded-2xl bg-surface p-4">
-            <p className="text-sm text-muted">Este livro ainda não tem sinopse.</p>
+          <div className="rounded-lg bg-surface p-4">
+            <p className="font-serif text-[15px] italic text-muted">Este livro ainda não tem sinopse.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -215,11 +215,11 @@ export function BookDetail() {
                     setFindingSyn(false)
                   }
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-accent px-3.5 text-sm font-semibold text-on-accent disabled:opacity-60"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent disabled:opacity-60"
               >
                 <Icon name="search" size={16} /> {findingSyn ? 'Buscando…' : 'Buscar sinopse'}
               </button>
-              <Link to={`/livro/${book.id}/editar`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-3.5 text-sm font-semibold">
+              <Link to={`/livro/${book.id}/editar`} className="inline-flex h-10 items-center gap-2 rounded-full border border-line-strong px-3.5 text-sm font-semibold">
                 <Icon name="edit" size={16} /> Escrever
               </Link>
             </div>
@@ -235,7 +235,7 @@ export function BookDetail() {
             role="tab"
             aria-selected={tab === k}
             onClick={() => { setTab(k); setEditing(null); setDraft(''); setDraftPage('') }}
-            className={`-mb-px border-b-2 py-2.5 text-[15px] font-semibold ${tab === k ? 'border-accent text-ink' : 'border-transparent text-muted'}`}
+            className={`-mb-px border-b-2 py-2.5 text-[15px] font-semibold ${tab === k ? 'border-seal text-ink' : 'border-transparent text-muted'}`}
           >
             {label}
           </button>
@@ -264,14 +264,14 @@ export function BookDetail() {
             <button
               type="button"
               onClick={async () => { if (await data.updateBook(book.id, { loaned_to: null, loaned_at: null })) toast('Livro de volta à estante') }}
-              className="mt-4 h-12 w-full rounded-2xl bg-accent font-semibold text-on-accent"
+              className="mt-4 h-12 w-full rounded-full bg-accent font-semibold text-on-accent"
             >
               Marcar como devolvido
             </button>
           ) : (
             <div className="mt-4 flex gap-2">
               <input className="field" placeholder="Emprestar para…" aria-label="Nome de quem pegou emprestado" value={loanName} onChange={(e) => setLoanName(e.target.value)} />
-              <button type="button" onClick={lend} className="h-[46px] flex-none rounded-2xl bg-accent px-4 font-semibold text-on-accent">Registrar</button>
+              <button type="button" onClick={lend} className="h-[46px] flex-none rounded-full bg-accent px-4 font-semibold text-on-accent">Registrar</button>
             </div>
           )}
 
@@ -287,24 +287,24 @@ export function BookDetail() {
           )}
 
           <div className="mt-8 grid gap-2">
-            <Link to={`/livro/${book.id}/editar`} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-surface font-semibold">
+            <Link to={`/livro/${book.id}/editar`} className="flex h-12 items-center justify-center gap-2 rounded-full border border-line-strong font-semibold">
               <Icon name="edit" size={18} /> Editar informações
             </Link>
-            <button type="button" onClick={removeBook} className="flex h-12 items-center justify-center gap-2 rounded-2xl font-semibold text-accent">
+            <button type="button" onClick={removeBook} className="flex h-12 items-center justify-center gap-2 rounded-full font-semibold text-seal">
               <Icon name="trash" size={18} /> Excluir livro
             </button>
           </div>
         </>
       ) : (
         <>
-          <div className="mt-3.5 rounded-2xl bg-surface p-3">
+          <div className="mt-3.5 rounded-lg bg-surface p-3">
             <textarea
               rows={3}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               aria-label={tab === 'citacao' ? 'Texto da citação' : 'Texto da anotação'}
               placeholder={tab === 'citacao' ? 'Copie o trecho que marcou você' : 'O que você pensou nesta parte?'}
-              className="w-full resize-none bg-transparent outline-none placeholder:text-muted"
+              className={`w-full resize-none bg-transparent outline-none placeholder:text-muted ${tab === 'citacao' ? 'font-serif text-[17px] italic' : ''}`}
             />
             <div className="flex items-center justify-between gap-2">
               <label className="flex items-center gap-1.5 text-[13px] text-muted">
@@ -315,16 +315,16 @@ export function BookDetail() {
                   value={draftPage}
                   placeholder={book.current_page ? String(book.current_page) : ''}
                   onChange={(e) => setDraftPage(e.target.value)}
-                  className="h-9 w-16 rounded-[10px] border border-line bg-bg text-center text-ink"
+                  className="h-9 w-16 rounded-lg border border-line bg-bg text-center text-ink"
                 />
               </label>
               <div className="flex gap-2">
                 {editing && (
-                  <button type="button" onClick={() => { setEditing(null); setDraft(''); setDraftPage('') }} className="h-11 rounded-2xl px-3 font-semibold text-muted">
+                  <button type="button" onClick={() => { setEditing(null); setDraft(''); setDraftPage('') }} className="h-11 rounded-lg px-3 font-semibold text-muted">
                     Cancelar
                   </button>
                 )}
-                <button type="button" onClick={saveNote} className="h-11 rounded-2xl bg-accent px-5 font-semibold text-on-accent">
+                <button type="button" onClick={saveNote} className="h-11 rounded-full bg-accent px-5 font-semibold text-on-accent">
                   {editing ? 'Salvar alteração' : 'Salvar'}
                 </button>
               </div>
