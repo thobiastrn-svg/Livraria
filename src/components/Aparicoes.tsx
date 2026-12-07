@@ -8,10 +8,21 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 const vivos = () => document.documentElement.dataset.vivos || 'completo'
 const off = () => vivos() === 'desligado' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Seconds until the next one: rare on purpose. */
+/** Seconds until the next one: now and then, not all the time. */
 const nextDelay = (first = false) => {
-  const [a, b] = first ? [20, 35] : vivos() === 'discreto' ? [180, 360] : [60, 120]
+  const [a, b] = first ? [10, 20] : vivos() === 'discreto' ? [120, 240] : [40, 80]
   return rnd(a, b) * 1000
+}
+
+/** Every visitor comes once before any comes again (a shuffled bag per theme). */
+const bags: Record<'day' | 'night', Aparicao[]> = { day: [], night: [] }
+function draw(night: boolean, ok: (k: Aparicao) => boolean, last: Aparicao | '') {
+  const key = night ? 'night' : 'day'
+  if (!bags[key].some(ok)) bags[key] = [...(night ? NIGHT : DAY)].sort(() => Math.random() - 0.5)
+  let i = bags[key].findIndex((k) => ok(k) && k !== last)
+  if (i < 0) i = bags[key].findIndex(ok)
+  if (i < 0) return null
+  return bags[key].splice(i, 1)[0]
 }
 
 const typing = () => {
@@ -42,6 +53,7 @@ export function Aparicoes() {
 
   useEffect(() => {
     let tm = 0
+    let due = 0
     let lastScroll = 0
     let last: Aparicao | '' = ''
     const onScroll = () => { lastScroll = Date.now() }
@@ -49,6 +61,7 @@ export function Aparicoes() {
 
     const schedule = (ms: number) => {
       clearTimeout(tm)
+      due = Date.now() + ms
       tm = window.setTimeout(run, ms)
     }
     const pickQuote = () => {
@@ -65,19 +78,21 @@ export function Aparicoes() {
       const el = layer.current
       if (!el) return
       if (off()) return schedule(30000)
-      if (document.hidden || typing() || Date.now() - lastScroll < 1500 || document.querySelector('[role="dialog"], .celebrate')) return schedule(6000)
+      if (document.hidden || typing() || Date.now() - lastScroll < 1500 || document.querySelector('[role="dialog"], .celebrate')) return schedule(3000)
       const night = isDark()
       el.classList.toggle('night', night)
       const quote = pickQuote()
-      const pool = (night ? NIGHT : DAY).filter((k) => k !== last && (k !== 'note' || quote) && (k !== 'letter' || document.querySelector('main h1')))
-      const k = pool[Math.floor(Math.random() * pool.length)]
+      const k = draw(night, (x) => (x !== 'note' || !!quote) && (x !== 'letter' || !!document.querySelector('main h1')), last)
+      if (!k) return schedule(nextDelay())
       last = k
+      due = Date.now() + nextDelay() // if the screen changes mid-way, the next one still waits its turn
       const gen = ctl.current.gen
       APARICOES[k]({ layer: el, floor: floorY(), discreto: vivos() === 'discreto', quote })
         .catch(() => undefined)
         .then(() => { if (gen === ctl.current.gen) schedule(nextDelay()) })
     }
-    ctl.current.restart = () => schedule(nextDelay(true))
+    // changing screens does not start the wait over: it only gives the new screen a few seconds to settle
+    ctl.current.restart = () => schedule(due ? Math.max(4000, due - Date.now()) : nextDelay(true))
     if (import.meta.env.MODE === 'test') {
       // lets the browser tests call one on demand
       ;(window as unknown as { __aparicao?: (k: Aparicao) => void }).__aparicao = (k) => {
@@ -94,7 +109,7 @@ export function Aparicoes() {
     }
   }, [])
 
-  // a new screen starts quiet: whatever was passing by leaves, and the wait starts over
+  // a new screen starts quiet: whatever was passing by leaves (the wait for the next one goes on)
   useEffect(() => {
     ctl.current.gen++
     if (layer.current) clearAparicoes(layer.current)

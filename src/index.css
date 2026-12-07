@@ -496,3 +496,7 @@ details[open] > summary::after { content: "−"; }
   .mv-shine::after { display: none; }
   .mv-smoke { opacity: .5; }
 }
+
+/* barcode reader: a red line sweeps the guide box */
+.scan-line { animation: scan-sweep 1.8s ease-in-out infinite; box-shadow: 0 0 8px #e08a7e; }
+@keyframes scan-sweep { 0%, 100% { transform: translateY(-46px); } 50% { transform: translateY(46px); } }
