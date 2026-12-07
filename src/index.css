@@ -481,9 +481,8 @@ main header h1 { animation: soak 1.5s ease-out both; }
 @keyframes ap-slow { 0%, 15%, 75%, 100% { transform: none; } 35%, 55% { transform: scaleY(.08); } }
 @keyframes ap-tilt { 0%, 100% { transform: none; } 30%, 70% { transform: rotate(9deg); } }
 @keyframes ap-ear { 30% { transform: rotate(16deg); } 65% { transform: rotate(-5deg); } }
-/* the quill */
-.ap-qt { display: block; white-space: nowrap; font: italic 400 34px/1 Fraunces, Georgia, serif; color: var(--ink); clip-path: inset(0 100% 0 0); }
-.ap-qf { position: absolute; left: 0; top: 0; width: 40px; height: 48px; fill: var(--surface); stroke: var(--muted); stroke-width: 1; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .18)); }
+/* the quill that signs the reader's name on Home */
+.sign-q { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; opacity: 0; width: 40px; height: 48px; fill: var(--surface); stroke: var(--muted); stroke-width: 1; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .18)); }
 /* the runaway letter: the original is hidden with a highlight while its twin flies */
 .ap-lt { text-align: center; white-space: pre; }
 ::highlight(ap-letter) { color: transparent; }

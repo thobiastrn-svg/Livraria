@@ -4,6 +4,7 @@ import { useData } from '../context/DataContext'
 import { LoanNotices } from '../components/Loans'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
+import { SignedName } from '../components/SignedName'
 import { NoteItem } from '../components/NoteItem'
 import { Fleuron, ProgressBar, SectionHead, Skeleton } from '../components/ui'
 import { FORMAT_LABEL } from '../lib/types'
@@ -18,7 +19,8 @@ const SPINE_H = [18, 22, 16, 20, 19, 22, 17, 21]
 const MAX_SPINES = 36
 
 export function Home() {
-  const { books, notes, goals, days, loading, loadError, reload } = useData()
+  const { books, notes, goals, days, profile, loading, loadError, reload } = useData()
+  const firstName = profile?.display_name?.trim().split(/\s+/)[0] || null
   const [dark, setDark] = useState(isDark)
   const now = new Date()
   const year = now.getFullYear()
@@ -67,8 +69,8 @@ export function Home() {
       <header className="safe-top flex items-start justify-between gap-3">
         <div>
           <p className="eyebrow">{dateStr}</p>
-          <h1 className="mt-1.5 font-serif text-[34px] font-normal leading-[1.05]">
-            {greet},<br /><i className="text-accent">leitor.</i>
+          <h1 className="relative mt-1.5 font-serif text-[34px] font-normal leading-[1.05]">
+            {greet},<br /><SignedName name={firstName} ready={!loading} />
           </h1>
         </div>
         <div className="flex gap-2">

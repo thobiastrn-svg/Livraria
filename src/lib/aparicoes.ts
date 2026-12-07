@@ -2,7 +2,7 @@
 // cross the screen and leave. Plain DOM + Web Animations, drawn into a fixed layer
 // that never takes taps (only the note does).
 
-export type Aparicao = 'birds' | 'cat' | 'quill' | 'letter' | 'note' | 'moth' | 'owl'
+export type Aparicao = 'birds' | 'cat' | 'letter' | 'note' | 'moth' | 'owl'
 
 export interface Ctx {
   layer: HTMLElement
@@ -80,24 +80,6 @@ function birds(c: Ctx) {
     flights.push(done(e.animate(ks, { duration: 5200 * sl, delay: (900 + k * 450) * sl, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'backwards' })).then(() => e.remove()))
   }
   return Promise.all(flights).then(() => undefined)
-}
-
-/** A quill writes a word by hand; the ink dries, the word fades and the quill flies off. */
-function quill(c: Ctx) {
-  const W = innerWidth, s = c.discreto ? 0.75 : 1, sl = c.discreto ? 1.35 : 1
-  const w = ['ex libris', 'continua…', 'fim.'][Math.floor(Math.random() * 3)]
-  const e = mk(c, '<span class="ap-qt"></span><svg class="ap-qf" viewBox="0 0 40 48"><path d="M2 46C8 30 20 10 38 2 34 16 22 32 6 42z"/><path d="M2 46 26 16" fill="none"/></svg>')
-  const t = e.querySelector<HTMLSpanElement>('.ap-qt')!, q = e.querySelector<SVGSVGElement>('.ap-qf')!
-  t.textContent = w
-  const tw = t.offsetWidth, th = t.offsetHeight
-  e.style.transform = `translate(${(W - tw * s) / 2}px,${c.floor - 130}px) scale(${s})`
-  const D = 2600 * sl, bl = th * 0.78, T = D + 1700, qp = (x: number, y: number) => `translate(${x - 2}px,${y - 46}px)`
-  t.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: D, delay: 700, easing: 'linear', fill: 'forwards' })
-  const ks: Keyframe[] = [{ transform: qp(-40, bl - 60), opacity: 0, offset: 0 }, { transform: qp(0, bl), opacity: 1, offset: 700 / T }]
-  for (let i = 1; i <= 10; i++) ks.push({ transform: qp((tw * i) / 10, bl - (i % 2 ? 6 : 0)), offset: (700 + (D * i) / 10) / T })
-  ks.push({ transform: qp(tw + 70, bl - 90) + ' rotate(18deg)', opacity: 0, offset: 1 })
-  q.animate(ks, { duration: T, easing: 'ease-in-out', fill: 'forwards' })
-  return done(t.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0, filter: 'blur(3px)' }], { duration: 2600, delay: D + 1400, fill: 'backwards' })).then(() => e.remove())
 }
 
 /** A letter slips out of the page title, loops in the air and goes back to its place. */
@@ -210,7 +192,7 @@ function owl(c: Ctx) {
   return done(e.firstElementChild!.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: D })).then(() => e.remove())
 }
 
-export const APARICOES: Record<Aparicao, (c: Ctx) => Promise<void>> = { birds, cat, quill, letter, note, moth, owl }
+export const APARICOES: Record<Aparicao, (c: Ctx) => Promise<void>> = { birds, cat, letter, note, moth, owl }
 
 /** Ends whatever is on screen right away (route change, settings change). */
 export function clearAparicoes(layer: HTMLElement) {
