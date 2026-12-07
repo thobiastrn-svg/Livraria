@@ -14,8 +14,8 @@ export interface Ctx {
   quote?: { text: string; source: string }
 }
 
-export const DAY: Aparicao[] = ['birds', 'cat', 'quill', 'letter', 'note']
-export const NIGHT: Aparicao[] = ['moth', 'cat', 'owl', 'letter', 'note', 'quill']
+export const DAY: Aparicao[] = ['birds', 'cat', 'letter', 'note']
+export const NIGHT: Aparicao[] = ['moth', 'cat', 'owl', 'letter', 'note']
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 

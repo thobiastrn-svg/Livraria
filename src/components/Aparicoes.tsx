@@ -39,7 +39,7 @@ const floorY = () => {
 
 /**
  * Now and then, something from the world of books passes through the screen:
- * paper birds, the bookshop cat, a quill, a runaway letter, a note with one of
+ * paper birds, the bookshop cat, a runaway letter, a note with one of
  * your quotes; at night, a moth and an owl. One at a time, never while you type,
  * scroll or have a sheet open, and never with "Itens vivos" off or reduced motion.
  */
