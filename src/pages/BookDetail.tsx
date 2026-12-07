@@ -10,6 +10,7 @@ import { ReadingDiary } from '../components/ReadingDiary'
 import { BorrowedRibbon, LendPanel, OwnerLoanCard } from '../components/Loans'
 import { Empty, Fleuron, IconButton, SectionHead, Skeleton } from '../components/ui'
 import { flyCover, motionLevel } from '../lib/motion'
+import { borrowedLoanOf } from '../lib/loans'
 import { daysBetween, fmtDate, today } from '../lib/dates'
 import { FORMAT_LABEL, STATUS_LABEL } from '../lib/types'
 import type { Book } from '../lib/types'
@@ -147,6 +148,7 @@ export function BookDetail() {
   }
 
   const bookNotes = notes.filter((n) => n.book_id === book.id)
+  const lender = borrowedLoanOf(data.loans, book)?.owner_name?.split(' ')[0]
   const plain = bookNotes.filter((n) => n.kind === 'nota')
   const quotes = bookNotes.filter((n) => n.kind === 'citacao')
   const bookShelfIds = new Set(links.filter((l) => l.book_id === book.id).map((l) => l.shelf_id))
@@ -270,7 +272,8 @@ export function BookDetail() {
               ...(days > 0 ? [['Tempo de leitura', `${days} ${days === 1 ? 'dia' : 'dias'}${book.pages ? ` · ~${Math.round(book.pages / days)} p./dia` : ''}`] as [string, string]] : []),
               ['ISBN', book.isbn || '—'],
               ['Editora', [book.publisher, book.published_year].filter(Boolean).join(', ') || '—'],
-              ['Onde comprei', book.purchase_place || '—'],
+              // a borrowed copy shows where its owner bought it (or who gave it to them)
+              [book.loan_id ? `Origem${lender ? ` (livro de ${lender})` : ''}` : 'Onde comprei', book.purchase_place || '—'],
               ['Adicionado em', fmtDate(book.created_at)],
               ...(book.loan_id ? [] : [['Emprestado para', book.loaned_to ? `${book.loaned_to}${book.loaned_at ? ` desde ${fmtDate(book.loaned_at)}` : ''}` : 'Ninguém'] as [string, string]]),
             ] as [string, string | number][]).map(([k, v]) => (

@@ -504,14 +504,15 @@ begin
            isbn = coalesce(nullif(isbn, ''), b.isbn),
            publisher = coalesce(nullif(publisher, ''), b.publisher),
            published_year = coalesce(nullif(published_year, ''), b.published_year),
-           spine_color = coalesce(spine_color, b.spine_color)
+           spine_color = coalesce(spine_color, b.spine_color),
+           purchase_place = coalesce(nullif(purchase_place, ''), nullif(b.purchase_place, ''))
      where id = mine.id;
     new_id := mine.id;
   else
     insert into public.books (user_id, title, authors, isbn, cover_url, synopsis, categories, status, format, pages, current_page,
-                              publisher, published_year, spine_color, shelf_order, loan_id)
+                              publisher, published_year, spine_color, purchase_place, shelf_order, loan_id)
     values (me, b.title, b.authors, b.isbn, b.cover_url, b.synopsis, b.categories, 'quero_ler', b.format, b.pages, 0,
-            b.publisher, b.published_year, b.spine_color,
+            b.publisher, b.published_year, b.spine_color, nullif(b.purchase_place, ''),
             (select coalesce(max(shelf_order), 0) + 1 from public.books where user_id = me), l.id)
     returning id into new_id;
   end if;
@@ -663,7 +664,8 @@ grant execute on function public.lent_progress() to authenticated;
 -- Versão 1.4: o que o dono completa no livro chega à cópia emprestada
 --
 -- Quando o dono preenche um dado do livro (capa, sinopse, gêneros,
--- páginas, ISBN, editora, ano, cor da lombada), a cópia de quem pegou
+-- páginas, ISBN, editora, ano, cor da lombada e, desde a versão 1.6,
+-- onde foi comprado ou de quem foi ganho), a cópia de quem pegou
 -- emprestado recebe o mesmo dado, só onde ela ainda está vazia. Vale
 -- durante o empréstimo e depois da devolução. Avanço, status, nota,
 -- anotações e citações nunca passam de uma conta para a outra.
@@ -686,7 +688,8 @@ begin
          isbn = coalesce(nullif(c.isbn, ''), nullif(new.isbn, '')),
          publisher = coalesce(nullif(c.publisher, ''), nullif(new.publisher, '')),
          published_year = coalesce(nullif(c.published_year, ''), nullif(new.published_year, '')),
-         spine_color = coalesce(c.spine_color, new.spine_color)
+         spine_color = coalesce(c.spine_color, new.spine_color),
+         purchase_place = coalesce(nullif(c.purchase_place, ''), nullif(new.purchase_place, ''))
     from public.loans l
    where l.owner_book_id = new.id
      and l.owner_id = new.user_id
@@ -701,6 +704,7 @@ begin
        or (nullif(c.publisher, '') is null and nullif(new.publisher, '') is not null)
        or (nullif(c.published_year, '') is null and nullif(new.published_year, '') is not null)
        or (c.spine_color is null and new.spine_color is not null)
+       or (nullif(c.purchase_place, '') is null and nullif(new.purchase_place, '') is not null)
      );
 
   -- a capa guardada no empréstimo, para o convite e os avisos
@@ -717,7 +721,7 @@ revoke all on function public.share_book_details() from public, anon, authentica
 
 drop trigger if exists books_share_details on public.books;
 create trigger books_share_details
-  after update of cover_url, synopsis, categories, pages, isbn, publisher, published_year, spine_color on public.books
+  after update of cover_url, synopsis, categories, pages, isbn, publisher, published_year, spine_color, purchase_place on public.books
   for each row execute function public.share_book_details();
 
 -- =====================================================================
@@ -738,3 +742,17 @@ begin
     end if;
   end if;
 end $$;
+
+-- =====================================================================
+-- Versão 1.6: onde o dono comprou o livro (ou de quem ganhou) também vai
+-- para a cópia emprestada. As funções acima já incluem esse campo; aqui
+-- as cópias de empréstimos já aceitos recebem o dado, só onde está vazio.
+-- =====================================================================
+update public.books c
+   set purchase_place = o.purchase_place
+  from public.loans l
+  join public.books o on o.id = l.owner_book_id
+ where l.borrower_book_id = c.id
+   and l.status in ('ativo', 'devolvendo', 'devolvido')
+   and nullif(c.purchase_place, '') is null
+   and nullif(o.purchase_place, '') is not null;
