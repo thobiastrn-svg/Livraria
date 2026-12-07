@@ -10,6 +10,47 @@ import { today } from '../lib/dates'
 import { applyTheme, applyVivos, getThemeMode, getVivos, type ThemeMode, type Vivos } from '../lib/theme'
 import type { Book } from '../lib/types'
 
+/** How friends see you when you lend them a book, and whether they can find you by e-mail. */
+function ProfileSection() {
+  const { session } = useAuth()
+  const { profile, saveProfile } = useData()
+  const toast = useToast()
+  const [name, setName] = useState<string | null>(null)
+  const value = name ?? profile?.display_name ?? ''
+  const fallback = (session?.user.email ?? '').split('@')[0]
+  const save = async () => {
+    if (name === null || name.trim() === (profile?.display_name ?? '')) return
+    if (await saveProfile({ display_name: name.trim() || null })) { toast('Nome salvo'); setName(null) }
+  }
+  return (
+    <>
+      <label className="mb-2 block text-[13px] font-semibold text-muted" htmlFor="perfil-nome">Seu nome para os amigos</label>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void save() }}>
+        <input id="perfil-nome" className="field" placeholder={fallback ? `Ex.: ${fallback}` : 'Seu nome'} value={value} onChange={(e) => setName(e.target.value)} onBlur={save} maxLength={40} />
+        <button type="submit" className="h-[46px] flex-none rounded-full bg-accent px-4 font-semibold text-on-accent">Salvar</button>
+      </form>
+      <p className="mt-2 text-xs text-muted">Aparece quando você empresta um livro: “emprestado por {value.trim() || fallback || 'você'}”.</p>
+      <div className="mt-4">
+        <FindableSwitch on={profile?.findable ?? true} onChange={async (v) => { if (await saveProfile({ findable: v })) toast(v ? 'Seus amigos podem te encontrar pelo e-mail' : 'Ninguém te encontra pelo e-mail; convites só pelo link') }} />
+      </div>
+    </>
+  )
+}
+
+function FindableSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex w-full items-center gap-3 rounded-lg border border-line bg-surface p-3 text-left">
+      <span className="min-w-0 flex-1">
+        <b className="block text-[14.5px]">Quem tem meu e-mail pode me encontrar</b>
+        <span className="text-[13px] text-muted">Para te emprestar livros pelo app. Desligado, os convites chegam só pelo link do WhatsApp.</span>
+      </span>
+      <span className={`relative h-7 w-12 flex-none rounded-full transition-colors ${on ? 'bg-accent' : 'bg-line-strong'}`}>
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-bg shadow transition-[left] ${on ? 'left-6' : 'left-1'}`} />
+      </span>
+    </button>
+  )
+}
+
 function GoalStepper() {
   const { goals, setGoal } = useData()
   const year = new Date().getFullYear()
@@ -228,6 +269,11 @@ export function Settings() {
           <span className="block text-[13px] text-muted">Conectado como</span>
           <span className="block truncate font-semibold">{session?.user.email}</span>
         </span>
+      </section>
+
+      <section className="mt-7">
+        <SectionHead title="Perfil e empréstimos" />
+        <ProfileSection />
       </section>
 
       <section className="mt-7">

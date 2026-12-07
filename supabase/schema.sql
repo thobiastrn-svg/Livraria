@@ -222,3 +222,387 @@ grant select, insert, update, delete on
   public.reading_days,
   public.reading_log
 to authenticated;
+
+-- =====================================================================
+-- Versão 1.2 — Empréstimo entre contas
+--
+-- Você empresta um livro para alguém que também usa o app (procurando
+-- pelo e-mail ou mandando um convite pelo WhatsApp). Ao aceitar, a
+-- pessoa ganha uma cópia do livro na conta dela, onde marca o próprio
+-- avanço, notas e citações. Quando devolve, a cópia continua com ela.
+--
+-- As contas continuam separadas: ninguém lê os livros do outro. Tudo o
+-- que atravessa de uma conta para a outra passa pelas funções abaixo,
+-- que conferem quem está pedindo antes de fazer qualquer coisa.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Perfil: o nome que aparece para os amigos e se dá para ser achado
+-- pelo e-mail
+-- ---------------------------------------------------------------------
+create table if not exists public.profiles (
+  id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  display_name text,
+  findable boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists profiles_set_updated_at on public.profiles;
+create trigger profiles_set_updated_at
+  before update on public.profiles
+  for each row execute function public.set_updated_at();
+
+-- ---------------------------------------------------------------------
+-- Empréstimos: o elo entre o livro de quem empresta e a cópia de quem
+-- pegou emprestado
+--   kind:   email (achou pelo e-mail), link (convite pelo WhatsApp),
+--           nome (só anotou o nome de quem não usa o app)
+--   status: convite → ativo → devolvendo → devolvido
+--           (ou recusado / cancelado)
+-- ---------------------------------------------------------------------
+create table if not exists public.loans (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  owner_book_id uuid references public.books(id) on delete set null,
+  borrower_id uuid references auth.users(id) on delete set null,
+  borrower_book_id uuid references public.books(id) on delete set null,
+  kind text not null default 'nome',
+  status text not null default 'convite',
+  token text unique,
+  share_progress boolean not null default false,
+  owner_name text,
+  borrower_name text,
+  book_title text not null,
+  book_authors text,
+  book_cover text,
+  created_at timestamptz not null default now(),
+  accepted_at timestamptz,
+  returned_at timestamptz,
+  closed_at timestamptz,
+  expires_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.loans drop constraint if exists loans_kind_check;
+alter table public.loans add constraint loans_kind_check
+  check (kind in ('email', 'link', 'nome'));
+
+alter table public.loans drop constraint if exists loans_status_check;
+alter table public.loans add constraint loans_status_check
+  check (status in ('convite', 'ativo', 'devolvendo', 'devolvido', 'recusado', 'cancelado'));
+
+drop trigger if exists loans_set_updated_at on public.loans;
+create trigger loans_set_updated_at
+  before update on public.loans
+  for each row execute function public.set_updated_at();
+
+create index if not exists loans_owner_id_idx on public.loans(owner_id);
+create index if not exists loans_borrower_id_idx on public.loans(borrower_id);
+create index if not exists loans_owner_book_id_idx on public.loans(owner_book_id);
+
+-- A cópia de quem pegou emprestado sabe de qual empréstimo veio
+alter table public.books add column if not exists loan_id uuid references public.loans(id) on delete set null;
+
+-- ---------------------------------------------------------------------
+-- Segurança
+-- Perfil: cada um mexe só no seu.
+-- Empréstimos: cada um vê os empréstimos em que está (dos dois lados),
+-- e ninguém altera direto: só pelas funções abaixo.
+-- ---------------------------------------------------------------------
+alter table public.profiles enable row level security;
+alter table public.loans enable row level security;
+
+drop policy if exists "profiles_own" on public.profiles;
+create policy "profiles_own" on public.profiles
+  for all using (auth.uid() = id) with check (auth.uid() = id);
+
+drop policy if exists "loans_parties" on public.loans;
+create policy "loans_parties" on public.loans
+  for select using (auth.uid() = owner_id or auth.uid() = borrower_id);
+
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select on public.loans to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Funções
+-- ---------------------------------------------------------------------
+
+-- O nome de uma pessoa para os amigos: o que ela escolheu no Perfil ou,
+-- se não escolheu, o começo do e-mail
+create or replace function public.reader_name(p_user uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(nullif(trim(p.display_name), ''), initcap(split_part(u.email, '@', 1)))
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where u.id = p_user;
+$$;
+
+-- Procura alguém pelo e-mail exato. Devolve só o nome, e só de quem
+-- deixou ser encontrado.
+create or replace function public.find_reader(p_email text)
+returns table (id uuid, name text)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then raise exception 'Entre na sua conta.'; end if;
+  return query
+    select u.id, public.reader_name(u.id)
+    from auth.users u
+    left join public.profiles p on p.id = u.id
+    where lower(u.email) = lower(trim(p_email))
+      and u.id <> auth.uid()
+      and coalesce(p.findable, true)
+    limit 1;
+end;
+$$;
+
+-- Empresta um livro seu.
+--   p_kind 'email': p_borrower é a pessoa achada pelo e-mail (convite no app dela)
+--   p_kind 'link':  cria um convite com link, válido por 7 dias
+--   p_kind 'nome':  só anota o nome (p_name) de quem não usa o app
+create or replace function public.create_loan(p_book uuid, p_kind text, p_borrower uuid default null, p_name text default null)
+returns public.loans
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  b public.books;
+  l public.loans;
+begin
+  if me is null then raise exception 'Entre na sua conta.'; end if;
+  select * into b from public.books where id = p_book and user_id = me;
+  if not found then raise exception 'Livro não encontrado.'; end if;
+  if b.loan_id is not null then raise exception 'Este livro foi emprestado a você; ele não pode ser emprestado de novo.'; end if;
+  if b.loaned_to is not null or exists (
+    select 1 from public.loans where owner_book_id = b.id and status in ('convite', 'ativo', 'devolvendo')
+  ) then
+    raise exception 'Este livro já está emprestado ou com um convite aberto.';
+  end if;
+
+  if p_kind = 'email' then
+    if p_borrower is null or p_borrower = me or not exists (select 1 from auth.users where id = p_borrower) then
+      raise exception 'Pessoa não encontrada.';
+    end if;
+    insert into public.loans (owner_id, owner_book_id, borrower_id, kind, status, owner_name, borrower_name, book_title, book_authors, book_cover)
+    values (me, b.id, p_borrower, 'email', 'convite', public.reader_name(me), public.reader_name(p_borrower), b.title, b.authors, b.cover_url)
+    returning * into l;
+  elsif p_kind = 'link' then
+    insert into public.loans (owner_id, owner_book_id, kind, status, token, expires_at, owner_name, book_title, book_authors, book_cover)
+    values (me, b.id, 'link', 'convite', substr(replace(gen_random_uuid()::text, '-', ''), 1, 12), now() + interval '7 days',
+            public.reader_name(me), b.title, b.authors, b.cover_url)
+    returning * into l;
+  elsif p_kind = 'nome' then
+    if coalesce(trim(p_name), '') = '' then raise exception 'Digite para quem você emprestou.'; end if;
+    insert into public.loans (owner_id, owner_book_id, kind, status, owner_name, borrower_name, book_title, book_authors, book_cover, accepted_at)
+    values (me, b.id, 'nome', 'ativo', public.reader_name(me), trim(p_name), b.title, b.authors, b.cover_url, now())
+    returning * into l;
+    update public.books set loaned_to = trim(p_name), loaned_at = current_date where id = b.id;
+  else
+    raise exception 'Tipo de empréstimo inválido.';
+  end if;
+  return l;
+end;
+$$;
+
+-- O que aparece para quem abre um link de convite
+create or replace function public.loan_invite(p_token text)
+returns table (id uuid, owner_name text, book_title text, book_authors text, book_cover text, pages integer,
+               status text, expired boolean, own boolean, accepted_by_me boolean, borrower_book_id uuid)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then raise exception 'Entre na sua conta.'; end if;
+  return query
+    select l.id, l.owner_name, l.book_title, l.book_authors, l.book_cover, b.pages,
+           l.status, (l.expires_at is not null and l.expires_at < now()), l.owner_id = auth.uid(),
+           l.borrower_id = auth.uid(), case when l.borrower_id = auth.uid() then l.borrower_book_id end
+    from public.loans l
+    left join public.books b on b.id = l.owner_book_id
+    where l.token = p_token;
+end;
+$$;
+
+-- Aceita um convite: cria a cópia do livro na sua conta
+create or replace function public.accept_loan(p_loan uuid, p_share boolean default true)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  l public.loans;
+  b public.books;
+  new_id uuid;
+  who text;
+begin
+  if me is null then raise exception 'Entre na sua conta.'; end if;
+  select * into l from public.loans where id = p_loan for update;
+  if not found or l.status <> 'convite' then raise exception 'Este convite não está mais aberto.'; end if;
+  if l.owner_id = me then raise exception 'Este convite é seu.'; end if;
+  if l.kind = 'email' and l.borrower_id is distinct from me then raise exception 'Este convite é para outra pessoa.'; end if;
+  if l.kind = 'link' and l.expires_at is not null and l.expires_at < now() then raise exception 'Este convite expirou.'; end if;
+  select * into b from public.books where id = l.owner_book_id;
+  if not found then raise exception 'O livro deste convite não existe mais.'; end if;
+
+  insert into public.books (user_id, title, authors, isbn, cover_url, synopsis, categories, status, format, pages, current_page,
+                            publisher, published_year, spine_color, shelf_order, loan_id)
+  values (me, b.title, b.authors, b.isbn, b.cover_url, b.synopsis, b.categories, 'quero_ler', b.format, b.pages, 0,
+          b.publisher, b.published_year, b.spine_color,
+          (select coalesce(max(shelf_order), 0) + 1 from public.books where user_id = me), l.id)
+  returning id into new_id;
+
+  who := public.reader_name(me);
+  update public.loans
+     set status = 'ativo', borrower_id = me, borrower_book_id = new_id, borrower_name = who,
+         share_progress = coalesce(p_share, true), accepted_at = now()
+   where id = l.id;
+  update public.books set loaned_to = who, loaned_at = current_date where id = b.id;
+  return new_id;
+end;
+$$;
+
+-- Recusa um convite
+create or replace function public.decline_loan(p_loan uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me uuid := auth.uid();
+  l public.loans;
+begin
+  select * into l from public.loans where id = p_loan for update;
+  if not found or l.status <> 'convite' or l.owner_id = me or (l.kind = 'email' and l.borrower_id is distinct from me) then
+    raise exception 'Este convite não está mais aberto.';
+  end if;
+  update public.loans set status = 'recusado', borrower_id = me, borrower_name = public.reader_name(me), closed_at = now() where id = l.id;
+end;
+$$;
+
+-- Quem emprestou cancela um convite que ninguém aceitou ainda
+create or replace function public.cancel_loan(p_loan uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.loans set status = 'cancelado', closed_at = now()
+   where id = p_loan and owner_id = auth.uid() and status = 'convite';
+  if not found then raise exception 'Este convite não está mais aberto.'; end if;
+end;
+$$;
+
+-- Quem pegou emprestado avisa que devolveu
+create or replace function public.return_loan(p_loan uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.loans set status = 'devolvendo', returned_at = now()
+   where id = p_loan and borrower_id = auth.uid() and status = 'ativo';
+  if not found then raise exception 'Este empréstimo não está ativo.'; end if;
+end;
+$$;
+
+-- Quem emprestou confirma que recebeu de volta (ou marca sozinho)
+create or replace function public.confirm_return(p_loan uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  l public.loans;
+begin
+  update public.loans set status = 'devolvido', returned_at = coalesce(returned_at, now()), closed_at = now()
+   where id = p_loan and owner_id = auth.uid() and status in ('ativo', 'devolvendo')
+   returning * into l;
+  if not found then raise exception 'Este empréstimo não está ativo.'; end if;
+  update public.books set loaned_to = null, loaned_at = null where id = l.owner_book_id and user_id = auth.uid();
+end;
+$$;
+
+-- Quem emprestou diz que ainda não recebeu de volta
+create or replace function public.deny_return(p_loan uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.loans set status = 'ativo', returned_at = null
+   where id = p_loan and owner_id = auth.uid() and status = 'devolvendo';
+  if not found then raise exception 'Este empréstimo não está esperando confirmação.'; end if;
+end;
+$$;
+
+-- Quem pegou emprestado liga ou desliga o avanço visível para o dono
+create or replace function public.set_loan_share(p_loan uuid, p_share boolean)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.loans set share_progress = p_share where id = p_loan and borrower_id = auth.uid();
+  if not found then raise exception 'Empréstimo não encontrado.'; end if;
+end;
+$$;
+
+-- Para quem emprestou: em que pé está a leitura de quem pegou,
+-- só quando a pessoa deixou mostrar
+create or replace function public.lent_progress()
+returns table (loan_id uuid, status text, current_page integer, pages integer, start_date date, end_date date)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select l.id, b.status, b.current_page, b.pages, b.start_date, b.end_date
+  from public.loans l
+  join public.books b on b.id = l.borrower_book_id
+  where l.owner_id = auth.uid() and l.share_progress;
+$$;
+
+revoke all on function public.reader_name(uuid) from public, anon;
+revoke all on function public.find_reader(text) from public, anon;
+revoke all on function public.create_loan(uuid, text, uuid, text) from public, anon;
+revoke all on function public.loan_invite(text) from public, anon;
+revoke all on function public.accept_loan(uuid, boolean) from public, anon;
+revoke all on function public.decline_loan(uuid) from public, anon;
+revoke all on function public.cancel_loan(uuid) from public, anon;
+revoke all on function public.return_loan(uuid) from public, anon;
+revoke all on function public.confirm_return(uuid) from public, anon;
+revoke all on function public.deny_return(uuid) from public, anon;
+revoke all on function public.set_loan_share(uuid, boolean) from public, anon;
+revoke all on function public.lent_progress() from public, anon;
+
+grant execute on function public.find_reader(text) to authenticated;
+grant execute on function public.create_loan(uuid, text, uuid, text) to authenticated;
+grant execute on function public.loan_invite(text) to authenticated;
+grant execute on function public.accept_loan(uuid, boolean) to authenticated;
+grant execute on function public.decline_loan(uuid) to authenticated;
+grant execute on function public.cancel_loan(uuid) to authenticated;
+grant execute on function public.return_loan(uuid) to authenticated;
+grant execute on function public.confirm_return(uuid) to authenticated;
+grant execute on function public.deny_return(uuid) to authenticated;
+grant execute on function public.set_loan_share(uuid, boolean) to authenticated;
+grant execute on function public.lent_progress() to authenticated;

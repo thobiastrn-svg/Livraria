@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../context/DataContext'
+import { LoanNotices } from '../components/Loans'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
@@ -79,6 +80,8 @@ export function Home() {
           </Link>
         </div>
       </header>
+
+      <LoanNotices />
 
       {loadError && (
         <div className="mt-5 rounded-lg bg-seal-soft p-4 text-sm text-seal" role="alert">

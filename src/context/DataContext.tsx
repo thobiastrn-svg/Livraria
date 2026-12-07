@@ -5,7 +5,7 @@ import { today } from '../lib/dates'
 import { RateLimitError, findBestMatch, findByIsbn } from '../lib/googleBooks'
 import { celebrate } from '../lib/celebrate'
 import { bookColors } from '../lib/color'
-import type { Book, BookInput, BookShelf, Goal, Note, NoteKind, ReadingDay, ReadingLog, Shelf, Status } from '../lib/types'
+import type { Book, BookInput, BookShelf, Goal, Loan, LoanInvite, LoanProgress, Note, NoteKind, Profile, ReadingDay, ReadingLog, Shelf, Status } from '../lib/types'
 import { useAuth } from './AuthContext'
 import { useToast } from './ToastContext'
 
@@ -19,6 +19,22 @@ interface DataApi {
   goals: Goal[]
   days: ReadingDay[]
   logs: ReadingLog[]
+  /** Loans you are part of, on either side. */
+  loans: Loan[]
+  /** How far your borrowers are (only those who share it). */
+  progress: LoanProgress[]
+  profile: Profile | null
+  saveProfile: (patch: Partial<Omit<Profile, 'id'>>) => Promise<boolean>
+  /** Someone with the app, by exact e-mail. Null when not found (or they don't want to be found). */
+  findReader: (email: string) => Promise<{ id: string; name: string } | null>
+  /** Lend a book: to someone found by e-mail, by a WhatsApp link, or just a name. */
+  lend: (book: Book, how: { kind: 'email'; id: string } | { kind: 'link' } | { kind: 'nome'; name: string }) => Promise<Loan | null>
+  loanInvite: (token: string) => Promise<LoanInvite | null>
+  /** Accepts an invitation; resolves to the id of your new copy. */
+  acceptLoan: (loanId: string, share: boolean) => Promise<string | null>
+  /** The other loan steps: decline, cancel, returned (borrower), received back / not yet (owner), share on/off. */
+  loanAction: (fn: 'decline_loan' | 'cancel_loan' | 'return_loan' | 'confirm_return' | 'deny_return', loanId: string) => Promise<boolean>
+  setLoanShare: (loanId: string, share: boolean) => Promise<boolean>
   reload: (opts?: { silent?: boolean }) => Promise<void>
   addBook: (input: BookInput) => Promise<Book | null>
   updateBook: (id: string, patch: Partial<BookInput>) => Promise<Book | null>
@@ -77,6 +93,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [goals, setGoals] = useState<Goal[]>([])
   const [days, setDays] = useState<ReadingDay[]>([])
   const [logs, setLogs] = useState<ReadingLog[]>([])
+  const [loans, setLoans] = useState<Loan[]>([])
+  const [progress, setProgress] = useState<LoanProgress[]>([])
+  const [profile, setProfile] = useState<Profile | null>(null)
 
   const fail = useCallback((what: string, e: unknown) => {
     const msg = e && typeof e === 'object' && 'message' in e ? String((e as { message: string }).message) : ''
@@ -105,6 +124,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
         // the diary is optional: an older database without the table still loads
         fetchAll<ReadingLog>('reading_log', 'created_at', true).catch((e) => { console.error(e); return [] as ReadingLog[] }),
       ])
+      // loans between accounts are optional too: an older database without them still loads
+      const [ln, pr, pf] = await Promise.all([
+        fetchAll<Loan>('loans', 'created_at').catch((e) => { console.error(e); return [] as Loan[] }),
+        db().rpc('lent_progress').then(({ data, error }) => { if (error) console.error(error); return (data ?? []) as LoanProgress[] }),
+        db().from('profiles').select('*').eq('id', userId).maybeSingle().then(({ data }) => data as Profile | null),
+      ])
+      setLoans(ln)
+      setProgress(pr)
+      setProfile(pf ?? { id: userId, display_name: null, findable: true })
       setBooks(b)
       setNotes(n)
       setShelves(s)
@@ -128,7 +156,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (userId) reload()
     else {
-      setBooks([]); setNotes([]); setShelves([]); setLinks([]); setGoals([]); setDays([]); setLogs([])
+      setBooks([]); setNotes([]); setShelves([]); setLinks([]); setGoals([]); setDays([]); setLogs([]); setLoans([]); setProgress([]); setProfile(null)
     }
   }, [userId, reload])
 
@@ -184,8 +212,71 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return b
   }, [books, goals, fail, fillSpineColor])
 
+  // the database explains itself in Portuguese (create_loan, accept_loan, ...); other errors get a plain message
+  const rpcFail = useCallback((e: { message?: string; code?: string } | null, what: string) => {
+    const msg = e?.message ?? ''
+    toast(e?.code === 'P0001' && msg ? msg : /fetch|network/i.test(msg) ? `${what}: sem conexão.` : `${what}. Tente de novo.`)
+    console.error(what, e)
+  }, [toast])
+
   const api = useMemo<DataApi>(() => ({
-    loading, loadError, books, notes, shelves, links, goals, days, logs, reload, updateBook,
+    loading, loadError, books, notes, shelves, links, goals, days, logs, loans, progress, profile, reload, updateBook,
+
+    async saveProfile(patch) {
+      if (!userId) return false
+      const { data, error } = await db().from('profiles').upsert({ id: userId, ...patch }, { onConflict: 'id' }).select().single()
+      if (error) { fail('Não foi possível salvar', error); return false }
+      setProfile(data as Profile)
+      return true
+    },
+
+    async findReader(email) {
+      const { data, error } = await db().rpc('find_reader', { p_email: email.trim() })
+      if (error) { rpcFail(error, 'Não foi possível procurar'); return null }
+      const row = (data as { id: string; name: string }[] | null)?.[0]
+      return row ?? null
+    },
+
+    async lend(book, how) {
+      const { data, error } = await db().rpc('create_loan', {
+        p_book: book.id,
+        p_kind: how.kind,
+        p_borrower: how.kind === 'email' ? how.id : null,
+        p_name: how.kind === 'nome' ? how.name.trim() : null,
+      })
+      if (error) { rpcFail(error, 'Não foi possível emprestar'); return null }
+      const loan = data as Loan
+      setLoans((prev) => [loan, ...prev])
+      if (how.kind === 'nome') replaceBook({ ...book, loaned_to: how.name.trim(), loaned_at: today() })
+      return loan
+    },
+
+    async loanInvite(token) {
+      const { data, error } = await db().rpc('loan_invite', { p_token: token })
+      if (error) { console.error(error); return null }
+      return ((data as LoanInvite[] | null)?.[0]) ?? null
+    },
+
+    async acceptLoan(loanId, share) {
+      const { data, error } = await db().rpc('accept_loan', { p_loan: loanId, p_share: share })
+      if (error) { rpcFail(error, 'Não foi possível aceitar'); return null }
+      await reload({ silent: true })
+      return data as string
+    },
+
+    async loanAction(fn, loanId) {
+      const { error } = await db().rpc(fn, { p_loan: loanId })
+      if (error) { rpcFail(error, 'Não foi possível atualizar o empréstimo'); return false }
+      await reload({ silent: true })
+      return true
+    },
+
+    async setLoanShare(loanId, share) {
+      const { error } = await db().rpc('set_loan_share', { p_loan: loanId, p_share: share })
+      if (error) { rpcFail(error, 'Não foi possível salvar'); return false }
+      setLoans((prev) => prev.map((l) => (l.id === loanId ? { ...l, share_progress: share } : l)))
+      return true
+    },
 
     async addBook(input) {
       const order = books.reduce((m, b) => Math.max(m, b.shelf_order ?? 0), 0) + 1
@@ -383,7 +474,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       return updated
     },
-  }), [loading, loadError, books, notes, shelves, links, goals, days, logs, reload, updateBook, fail, fillSpineColor, recordDay, toast, userId])
+  }), [loading, loadError, books, notes, shelves, links, goals, days, logs, loans, progress, profile, reload, updateBook, fail, rpcFail, fillSpineColor, recordDay, toast, userId])
 
   return <DataContext.Provider value={api}>{children}</DataContext.Provider>
 }

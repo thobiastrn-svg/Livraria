@@ -26,11 +26,71 @@ export interface Book {
   spine_color: string | null
   shelf_order: number | null
   colophon: string | null
+  /** On a copy that came from a loan between accounts: which loan it came from. */
+  loan_id?: string | null
   created_at: string
   updated_at: string
 }
 
-export type BookInput = Omit<Book, 'id' | 'user_id' | 'created_at' | 'updated_at'>
+export type BookInput = Omit<Book, 'id' | 'user_id' | 'created_at' | 'updated_at' | 'loan_id'>
+
+export type LoanKind = 'email' | 'link' | 'nome'
+export type LoanStatus = 'convite' | 'ativo' | 'devolvendo' | 'devolvido' | 'recusado' | 'cancelado'
+
+/** A loan: the link between the owner's book and the borrower's copy (or just a name). */
+export interface Loan {
+  id: string
+  owner_id: string
+  owner_book_id: string | null
+  borrower_id: string | null
+  borrower_book_id: string | null
+  kind: LoanKind
+  status: LoanStatus
+  token: string | null
+  share_progress: boolean
+  owner_name: string | null
+  borrower_name: string | null
+  book_title: string
+  book_authors: string | null
+  book_cover: string | null
+  created_at: string
+  accepted_at: string | null
+  returned_at: string | null
+  closed_at: string | null
+  expires_at: string | null
+}
+
+/** How far the borrower is, when they let the owner see it. */
+export interface LoanProgress {
+  loan_id: string
+  status: Status
+  current_page: number
+  pages: number | null
+  start_date: string | null
+  end_date: string | null
+}
+
+export interface Profile {
+  id: string
+  display_name: string | null
+  findable: boolean
+}
+
+export interface LoanInvite {
+  id: string
+  owner_name: string | null
+  book_title: string
+  book_authors: string | null
+  book_cover: string | null
+  pages: number | null
+  status: LoanStatus
+  expired: boolean
+  own: boolean
+  accepted_by_me: boolean
+  borrower_book_id: string | null
+}
+
+export const OPEN_LOAN: LoanStatus[] = ['convite', 'ativo', 'devolvendo']
 
 export interface Note {
   id: string

@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
-import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
 import { ColophonSheet } from '../components/ColophonSheet'
 import { ProgressSheet } from '../components/ProgressSheet'
 import { ReadingDiary } from '../components/ReadingDiary'
+import { BorrowedRibbon, LendPanel, OwnerLoanCard } from '../components/Loans'
 import { Empty, Fleuron, IconButton, SectionHead, Skeleton } from '../components/ui'
 import { flyCover, motionLevel } from '../lib/motion'
 import { daysBetween, fmtDate, today } from '../lib/dates'
@@ -128,13 +128,11 @@ type Tab = 'nota' | 'citacao' | 'diario' | 'info'
 export function BookDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const toast = useToast()
   const data = useData()
   const { books, notes, shelves, links, loading } = data
   const book = books.find((b) => b.id === id)
   const [tab, setTab] = useState<Tab>('nota')
   const [openSyn, setOpenSyn] = useState(false)
-  const [loanName, setLoanName] = useState('')
   const [sheet, setSheet] = useState<'progress' | 'colophon' | null>(null)
   const heroRef = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => { if (heroRef.current) flyCover(heroRef.current) }, [book?.id])
@@ -153,15 +151,6 @@ export function BookDetail() {
   const quotes = bookNotes.filter((n) => n.kind === 'citacao')
   const bookShelfIds = new Set(links.filter((l) => l.book_id === book.id).map((l) => l.shelf_id))
   const days = book.start_date && book.end_date && book.end_date >= book.start_date ? daysBetween(book.start_date, book.end_date) : 0
-
-  const lend = async () => {
-    const name = loanName.trim()
-    if (!name) return toast('Digite para quem você emprestou.')
-    if (await data.updateBook(book.id, { loaned_to: name, loaned_at: today() })) {
-      setLoanName('')
-      toast(`Emprestado para ${name}`)
-    }
-  }
 
   const list = tab === 'citacao' ? quotes : plain
   const meta = [book.authors, book.publisher, book.published_year].filter(Boolean).join(' · ')
@@ -207,6 +196,9 @@ export function BookDetail() {
           <p className="text-xs text-muted">sua nota</p>
         </div>
       </div>
+
+      <BorrowedRibbon book={book} />
+      <OwnerLoanCard book={book} />
 
       <ReadingProgress book={book} onClose={() => setSheet('colophon')} />
 
@@ -280,7 +272,7 @@ export function BookDetail() {
               ['Editora', [book.publisher, book.published_year].filter(Boolean).join(', ') || '—'],
               ['Onde comprei', book.purchase_place || '—'],
               ['Adicionado em', fmtDate(book.created_at)],
-              ['Emprestado para', book.loaned_to ? `${book.loaned_to}${book.loaned_at ? ` desde ${fmtDate(book.loaned_at)}` : ''}` : 'Ninguém'],
+              ...(book.loan_id ? [] : [['Emprestado para', book.loaned_to ? `${book.loaned_to}${book.loaned_at ? ` desde ${fmtDate(book.loaned_at)}` : ''}` : 'Ninguém'] as [string, string]]),
             ] as [string, string | number][]).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 border-b border-line py-3 text-[15px]">
                 <dt className="text-muted">{k}</dt>
@@ -288,20 +280,7 @@ export function BookDetail() {
               </div>
             ))}
           </dl>
-          {book.loaned_to ? (
-            <button
-              type="button"
-              onClick={async () => { if (await data.updateBook(book.id, { loaned_to: null, loaned_at: null })) toast('Livro de volta à estante') }}
-              className="mt-4 h-12 w-full rounded-full bg-accent font-semibold text-on-accent"
-            >
-              Marcar como devolvido
-            </button>
-          ) : (
-            <div className="mt-4 flex gap-2">
-              <input className="field" placeholder="Emprestar para…" aria-label="Nome de quem pegou emprestado" value={loanName} onChange={(e) => setLoanName(e.target.value)} />
-              <button type="button" onClick={lend} className="h-[46px] flex-none rounded-full bg-accent px-4 font-semibold text-on-accent">Registrar</button>
-            </div>
-          )}
+          <LendPanel book={book} />
 
         </>
       ) : (

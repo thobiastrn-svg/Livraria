@@ -10,6 +10,8 @@ import { bookColors, hue, isLight } from '../lib/color'
 import { pct, surname } from '../lib/stats'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, type Book, type Format, type Status } from '../lib/types'
 import { usePref } from '../lib/usePref'
+import { agoLabel, progressLabel } from '../lib/loans'
+import { OPEN_LOAN } from '../lib/types'
 
 type View = 'case' | 'grid' | 'list'
 type CaseMode = 'spine' | 'front'
@@ -24,17 +26,7 @@ const GROUP_LABEL: Record<Group, string> = { status: 'Por status', cat: 'Categor
 const HEIGHTS = [118, 128, 108, 132, 122, 114]
 const LOANS = 'Emprestados'
 const LOANS_OUT = 'Fora de casa'
-
-/** "há 3 dias", "há 2 sem.", "há 1 mês" since the book was lent. */
-function loanedAgo(date: string) {
-  const days = Math.max(0, Math.round((Date.now() - new Date(`${date.slice(0, 10)}T12:00:00`).getTime()) / 86400000))
-  if (days === 0) return 'desde hoje'
-  if (days === 1) return 'desde ontem'
-  if (days < 14) return `há ${days} dias`
-  if (days < 60) return `há ${Math.round(days / 7)} sem.`
-  const m = Math.round(days / 30)
-  return m < 12 ? `há ${m} ${m === 1 ? 'mês' : 'meses'}` : `há ${Math.floor(days / 365)} ${days < 730 ? 'ano' : 'anos'}`
-}
+const loanedAgo = agoLabel
 
 function seed(id: string) {
   let h = 0
@@ -46,7 +38,12 @@ const byManual = (a: Book, b: Book) =>
   (a.shelf_order ?? Number.MAX_SAFE_INTEGER) - (b.shelf_order ?? Number.MAX_SAFE_INTEGER) || a.created_at.localeCompare(b.created_at)
 
 export function Shelf() {
-  const { books, shelves, links, saveOrder, loading } = useData()
+  const { books, shelves, links, saveOrder, loading, loans: allLoans, progress } = useData()
+  // how far each borrower is, by your book (only when they share it)
+  const lentProgress = (b: Book) => {
+    const loan = allLoans.find((l) => l.owner_book_id === b.id && OPEN_LOAN.includes(l.status))
+    return progressLabel(progress.find((p) => p.loan_id === loan?.id))
+  }
   const toast = useToast()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -296,7 +293,7 @@ export function Shelf() {
                   <button key={b.id} data-flip={`fora-${b.id}`} type="button" onClick={(e) => tap(b, e)} aria-label={`${b.title}, com ${b.loaned_to}`} className="case-slot">
                     <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={70} />
                     <i className="loan-tag" style={{ animationDelay: `${-i * 0.9}s` }} aria-hidden="true">
-                      <span>com {b.loaned_to}{b.loaned_at && <small>{loanedAgo(b.loaned_at)}</small>}</span>
+                      <span>com {b.loaned_to}{(lentProgress(b) ?? b.loaned_at) && <small>{lentProgress(b) ?? loanedAgo(b.loaned_at!)}</small>}</span>
                     </i>
                   </button>
                 ))}
@@ -354,7 +351,7 @@ export function Shelf() {
                 <span className="flex items-center gap-1.5">
                   <StatusPill status={b.status} />
                   {b.loaned_to
-                    ? <span className="loan-pill truncate rounded-full px-2 py-px text-xs">com {b.loaned_to}{b.loaned_at ? ` · ${loanedAgo(b.loaned_at)}` : ''}</span>
+                    ? <span className="loan-pill truncate rounded-full px-2 py-px text-xs">com {b.loaned_to}{lentProgress(b) ? ` · ${lentProgress(b)}` : b.loaned_at ? ` · ${loanedAgo(b.loaned_at)}` : ''}</span>
                     : <span className="text-[13px] text-muted">{FORMAT_LABEL[b.format]}</span>}
                 </span>
               </span>
