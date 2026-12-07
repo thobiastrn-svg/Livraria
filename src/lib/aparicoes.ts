@@ -148,6 +148,28 @@ function note(c: Ctx) {
   })
 }
 
+/**
+ * Whether the hanging lamp can be seen on this screen right now: lit (night, Itens vivos completo), inside the screen,
+ * and not hidden under a page's own band or card. The moth is only drawn when it can fly to it.
+ */
+export function lampVisible(): boolean {
+  const bulb = document.querySelector('.amb-bulb')
+  const r = bulb?.getBoundingClientRect()
+  if (!r || r.width === 0 || r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) return false
+  const x = r.left + r.width / 2
+  const y = Math.max(1, r.top + r.height / 2)
+  for (const el of document.elementsFromPoint(x, y)) {
+    if (el === document.documentElement || el === document.body || el.closest('.ambient')) continue
+    const cs = getComputedStyle(el)
+    if (cs.visibility === 'hidden' || Number(cs.opacity) < 0.5) continue
+    if (/^(IMG|CANVAS|VIDEO)$/.test(el.tagName) || cs.backgroundImage !== 'none') return false
+    const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/)
+    const alpha = m ? (m[1].split(',')[3] ?? '1').trim() : '0'
+    if (Number(alpha) >= 0.5) return false
+  }
+  return true
+}
+
 /** A moth comes in from the dark, drawn to the hanging lamp: it circles the bulb, bumps into it, rests on the shade and leaves. */
 function moth(c: Ctx) {
   const W = innerWidth, s = c.discreto ? 0.75 : 1, sl = c.discreto ? 1.35 : 1

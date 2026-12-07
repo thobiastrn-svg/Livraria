@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useData } from '../context/DataContext'
-import { APARICOES, DAY, NIGHT, clearAparicoes, type Aparicao } from '../lib/aparicoes'
+import { APARICOES, DAY, NIGHT, clearAparicoes, lampVisible, type Aparicao } from '../lib/aparicoes'
 import { isDark } from '../lib/theme'
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
@@ -82,7 +82,7 @@ export function Aparicoes() {
       const night = isDark()
       el.classList.toggle('night', night)
       const quote = pickQuote()
-      const k = draw(night, (x) => (x !== 'note' || !!quote) && (x !== 'letter' || !!document.querySelector('main h1')), last)
+      const k = draw(night, (x) => (x !== 'note' || !!quote) && (x !== 'letter' || !!document.querySelector('main h1')) && (x !== 'moth' || lampVisible()), last)
       if (!k) return schedule(nextDelay())
       last = k
       due = Date.now() + nextDelay() // if the screen changes mid-way, the next one still waits its turn
@@ -95,6 +95,7 @@ export function Aparicoes() {
     ctl.current.restart = () => schedule(due ? Math.max(4000, due - Date.now()) : nextDelay(true))
     if (import.meta.env.MODE === 'test') {
       // lets the browser tests call one on demand
+      ;(window as unknown as { __lamp?: () => boolean }).__lamp = lampVisible
       ;(window as unknown as { __aparicao?: (k: Aparicao) => void }).__aparicao = (k) => {
         const el = layer.current
         if (!el) return
