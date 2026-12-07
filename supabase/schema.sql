@@ -658,3 +658,64 @@ grant execute on function public.confirm_return(uuid) to authenticated;
 grant execute on function public.deny_return(uuid) to authenticated;
 grant execute on function public.set_loan_share(uuid, boolean) to authenticated;
 grant execute on function public.lent_progress() to authenticated;
+
+-- =====================================================================
+-- Versão 1.4: o que o dono completa no livro chega à cópia emprestada
+--
+-- Quando o dono preenche um dado do livro (capa, sinopse, gêneros,
+-- páginas, ISBN, editora, ano, cor da lombada), a cópia de quem pegou
+-- emprestado recebe o mesmo dado, só onde ela ainda está vazia. Vale
+-- durante o empréstimo e depois da devolução. Avanço, status, nota,
+-- anotações e citações nunca passam de uma conta para a outra.
+-- =====================================================================
+create or replace function public.share_book_details()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- só a mudança feita pelo dono; a cópia atualizada aqui não repassa nada
+  if pg_trigger_depth() > 1 then return new; end if;
+
+  update public.books c
+     set cover_url = coalesce(nullif(c.cover_url, ''), nullif(new.cover_url, '')),
+         synopsis = coalesce(nullif(c.synopsis, ''), nullif(new.synopsis, '')),
+         categories = case when coalesce(array_length(c.categories, 1), 0) = 0 then new.categories else c.categories end,
+         pages = coalesce(c.pages, new.pages),
+         isbn = coalesce(nullif(c.isbn, ''), nullif(new.isbn, '')),
+         publisher = coalesce(nullif(c.publisher, ''), nullif(new.publisher, '')),
+         published_year = coalesce(nullif(c.published_year, ''), nullif(new.published_year, '')),
+         spine_color = coalesce(c.spine_color, new.spine_color)
+    from public.loans l
+   where l.owner_book_id = new.id
+     and l.owner_id = new.user_id
+     and l.borrower_book_id = c.id
+     and l.status in ('ativo', 'devolvendo', 'devolvido')
+     and (
+       (nullif(c.cover_url, '') is null and nullif(new.cover_url, '') is not null)
+       or (nullif(c.synopsis, '') is null and nullif(new.synopsis, '') is not null)
+       or (coalesce(array_length(c.categories, 1), 0) = 0 and coalesce(array_length(new.categories, 1), 0) > 0)
+       or (c.pages is null and new.pages is not null)
+       or (nullif(c.isbn, '') is null and nullif(new.isbn, '') is not null)
+       or (nullif(c.publisher, '') is null and nullif(new.publisher, '') is not null)
+       or (nullif(c.published_year, '') is null and nullif(new.published_year, '') is not null)
+       or (c.spine_color is null and new.spine_color is not null)
+     );
+
+  -- a capa guardada no empréstimo, para o convite e os avisos
+  if nullif(new.cover_url, '') is not null then
+    update public.loans
+       set book_cover = new.cover_url
+     where owner_book_id = new.id and owner_id = new.user_id and nullif(book_cover, '') is null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.share_book_details() from public, anon, authenticated;
+
+drop trigger if exists books_share_details on public.books;
+create trigger books_share_details
+  after update of cover_url, synopsis, categories, pages, isbn, publisher, published_year, spine_color on public.books
+  for each row execute function public.share_book_details();
