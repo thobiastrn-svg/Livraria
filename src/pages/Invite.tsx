@@ -5,25 +5,27 @@ import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { LoanCover, ShareSwitch } from '../components/Loans'
 import { BackHeader, Empty, Skeleton } from '../components/ui'
-import type { LoanInvite } from '../lib/types'
+import { STATUS_LABEL, type LoanInvite } from '../lib/types'
+
+const key = (s: string | null | undefined) => (s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
 
 /**
  * An invitation to borrow a book: opened from the home notice (by the loan id) or from a WhatsApp link (by the token).
  * Accepting puts a copy of the book on your shelf.
  */
 export function Invite() {
-  const { key = '' } = useParams()
+  const { key: param = '' } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
   const { session } = useAuth()
-  const { loans, loading, loanInvite, acceptLoan, loanAction } = useData()
+  const { books, loans, loading, loanInvite, acceptLoan, loanAction } = useData()
   const [invite, setInvite] = useState<LoanInvite | null | undefined>(undefined)
   const [share, setShare] = useState(true)
   const [busy, setBusy] = useState(false)
   const me = session?.user.id
 
   // an invitation by e-mail is already in your loans; a link is looked up by its token
-  const known = loans.find((l) => l.id === key)
+  const known = loans.find((l) => l.id === param)
   useEffect(() => {
     if (known) {
       setInvite({
@@ -35,9 +37,9 @@ export function Invite() {
     }
     if (loading) return
     let alive = true
-    void loanInvite(key).then((i) => { if (alive) setInvite(i) })
+    void loanInvite(param).then((i) => { if (alive) setInvite(i) })
     return () => { alive = false }
-  }, [key, known, loading, loanInvite, me])
+  }, [param, known, loading, loanInvite, me])
 
   const accept = async () => {
     if (!invite) return
@@ -45,7 +47,7 @@ export function Invite() {
     const id = await acceptLoan(invite.id, share)
     setBusy(false)
     if (id) {
-      toast(`${invite.book_title} está na sua estante`)
+      toast(already ? `Empréstimo ligado ao seu ${invite.book_title}` : `${invite.book_title} está na sua estante`)
       navigate(`/livro/${id}`, { replace: true })
     }
   }
@@ -56,6 +58,10 @@ export function Invite() {
     if (await loanAction('decline_loan', invite.id)) { toast('Convite recusado'); navigate('/', { replace: true }) }
     setBusy(false)
   }
+
+  // the same book already on your shelf: the loan joins it (the database checks the ISBN too)
+  const already = invite ? books.find((b) => !b.loan_id && key(b.title) === key(invite.book_title)
+    && (!key(b.authors) || !key(invite.book_authors) || key(b.authors?.split(',')[0]) === key(invite.book_authors?.split(',')[0]))) : undefined
 
   if (invite === undefined) return <><BackHeader /><Skeleton variant="book" /></>
   if (!invite) return <><BackHeader /><Empty>Este convite não existe. Confira o link com quem te mandou.</Empty></>
@@ -87,9 +93,15 @@ export function Invite() {
           </>
         ) : (
           <>
-            <p className="mt-4 text-left text-[13.5px] leading-relaxed text-muted">
-              O livro entra na sua estante com capa, sinopse e páginas. O avanço, as notas e as citações são seus e continuam com você depois de devolver.
-            </p>
+            {already ? (
+              <p className="mt-4 rounded-lg bg-surface2 px-3 py-2.5 text-left text-[13.5px] leading-relaxed">
+                Você já tem este livro na estante, em <b>{STATUS_LABEL[already.status]}</b>. O empréstimo vai para ele: o seu avanço, as suas notas e as suas citações continuam como estão.
+              </p>
+            ) : (
+              <p className="mt-4 text-left text-[13.5px] leading-relaxed text-muted">
+                O livro entra na sua estante com capa, sinopse e páginas. O avanço, as notas e as citações são seus e continuam com você depois de devolver.
+              </p>
+            )}
             <div className="mt-4"><ShareSwitch on={share} onChange={setShare} /></div>
             <div className="mt-3 flex gap-2">
               <button type="button" disabled={busy} onClick={decline} className="flex h-12 flex-1 items-center justify-center rounded-full border border-line-strong font-semibold">Recusar</button>

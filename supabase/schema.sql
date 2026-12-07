@@ -435,7 +435,25 @@ begin
 end;
 $$;
 
--- Aceita um convite: cria a cópia do livro na sua conta
+-- Versão 1.3: o mesmo livro escrito de jeitos diferentes ("O Príncipe Cruel",
+-- "o principe cruel") vira uma chave só, sem acentos, maiúsculas nem pontuação
+create or replace function public.book_key(p_text text)
+returns text
+language sql
+immutable
+as $$
+  select regexp_replace(
+    lower(translate(coalesce(p_text, ''),
+      'ÁÀÂÃÄáàâãäÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñ',
+      'AAAAAaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNn')),
+    '[^a-z0-9]', '', 'g');
+$$;
+
+-- Aceita um convite.
+-- Se você já tem o livro na estante (mesmo ISBN, ou mesmo título e mesmo
+-- autor), o empréstimo se liga a esse livro: o seu status, avanço e notas
+-- continuam como estão, e só o que estiver faltando (capa, sinopse,
+-- páginas...) é completado. Se não tem, cria a cópia na sua conta.
 create or replace function public.accept_loan(p_loan uuid, p_share boolean default true)
 returns uuid
 language plpgsql
@@ -446,6 +464,7 @@ declare
   me uuid := auth.uid();
   l public.loans;
   b public.books;
+  mine public.books;
   new_id uuid;
   who text;
 begin
@@ -458,12 +477,44 @@ begin
   select * into b from public.books where id = l.owner_book_id;
   if not found then raise exception 'O livro deste convite não existe mais.'; end if;
 
-  insert into public.books (user_id, title, authors, isbn, cover_url, synopsis, categories, status, format, pages, current_page,
-                            publisher, published_year, spine_color, shelf_order, loan_id)
-  values (me, b.title, b.authors, b.isbn, b.cover_url, b.synopsis, b.categories, 'quero_ler', b.format, b.pages, 0,
-          b.publisher, b.published_year, b.spine_color,
-          (select coalesce(max(shelf_order), 0) + 1 from public.books where user_id = me), l.id)
-  returning id into new_id;
+  -- o mesmo livro já na sua estante (e que não veio de outro empréstimo)
+  select * into mine
+    from public.books x
+   where x.user_id = me
+     and x.loan_id is null
+     and (
+       (nullif(regexp_replace(coalesce(x.isbn, ''), '[^0-9Xx]', '', 'g'), '') is not null
+        and regexp_replace(x.isbn, '[^0-9Xx]', '', 'g') = regexp_replace(coalesce(b.isbn, ''), '[^0-9Xx]', '', 'g'))
+       or (
+         public.book_key(x.title) = public.book_key(b.title)
+         and (public.book_key(x.authors) = '' or public.book_key(b.authors) = ''
+              or public.book_key(split_part(x.authors, ',', 1)) = public.book_key(split_part(b.authors, ',', 1)))
+       )
+     )
+   order by (x.status = 'quero_ler') desc, x.created_at
+   limit 1;
+
+  if found then
+    update public.books
+       set loan_id = l.id,
+           cover_url = coalesce(nullif(cover_url, ''), b.cover_url),
+           synopsis = coalesce(nullif(synopsis, ''), b.synopsis),
+           categories = case when coalesce(array_length(categories, 1), 0) = 0 then b.categories else categories end,
+           pages = coalesce(pages, b.pages),
+           isbn = coalesce(nullif(isbn, ''), b.isbn),
+           publisher = coalesce(nullif(publisher, ''), b.publisher),
+           published_year = coalesce(nullif(published_year, ''), b.published_year),
+           spine_color = coalesce(spine_color, b.spine_color)
+     where id = mine.id;
+    new_id := mine.id;
+  else
+    insert into public.books (user_id, title, authors, isbn, cover_url, synopsis, categories, status, format, pages, current_page,
+                              publisher, published_year, spine_color, shelf_order, loan_id)
+    values (me, b.title, b.authors, b.isbn, b.cover_url, b.synopsis, b.categories, 'quero_ler', b.format, b.pages, 0,
+            b.publisher, b.published_year, b.spine_color,
+            (select coalesce(max(shelf_order), 0) + 1 from public.books where user_id = me), l.id)
+    returning id into new_id;
+  end if;
 
   who := public.reader_name(me);
   update public.loans
@@ -583,6 +634,7 @@ as $$
 $$;
 
 revoke all on function public.reader_name(uuid) from public, anon;
+revoke all on function public.book_key(text) from public, anon;
 revoke all on function public.find_reader(text) from public, anon;
 revoke all on function public.create_loan(uuid, text, uuid, text) from public, anon;
 revoke all on function public.loan_invite(text) from public, anon;
