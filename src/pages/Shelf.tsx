@@ -22,6 +22,19 @@ const GROUPS: Group[] = ['status', 'cat', 'aut', 'cor', 'custom', 'manual']
 const SORTS: Sort[] = ['rec', 'tit', 'aut', 'nota', 'prog']
 const GROUP_LABEL: Record<Group, string> = { status: 'Por status', cat: 'Categoria', aut: 'Autor A–Z', cor: 'Por cor', custom: 'Minhas estantes', manual: 'Minha ordem' }
 const HEIGHTS = [118, 128, 108, 132, 122, 114]
+const LOANS = 'Emprestados'
+const LOANS_OUT = 'Fora de casa'
+
+/** "há 3 dias", "há 2 sem.", "há 1 mês" since the book was lent. */
+function loanedAgo(date: string) {
+  const days = Math.max(0, Math.round((Date.now() - new Date(`${date.slice(0, 10)}T12:00:00`).getTime()) / 86400000))
+  if (days === 0) return 'desde hoje'
+  if (days === 1) return 'desde ontem'
+  if (days < 14) return `há ${days} dias`
+  if (days < 60) return `há ${Math.round(days / 7)} sem.`
+  const m = Math.round(days / 30)
+  return m < 12 ? `há ${m} ${m === 1 ? 'mês' : 'meses'}` : `há ${Math.floor(days / 365)} ${days < 730 ? 'ano' : 'anos'}`
+}
 
 function seed(id: string) {
   let h = 0
@@ -37,7 +50,8 @@ export function Shelf() {
   const toast = useToast()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const status = (params.get('status') as Status | null) ?? 'all'
+  const status = (params.get('status') as Status | 'emprestados' | null) ?? 'all'
+  const loans = useMemo(() => books.filter((b) => b.loaned_to), [books])
   const [query, setQuery] = useState('')
   const [format, setFormat] = useState<'all' | Format>('all')
   const [view, setView] = usePref<View>('shelf.view', 'case', VIEWS)
@@ -48,7 +62,7 @@ export function Shelf() {
   const [order, setOrder] = useState<string[]>([])
   const [lifted, setLifted] = useState<string | null>(null)
 
-  const setStatus = (s: Status | 'all') => {
+  const setStatus = (s: Status | 'all' | 'emprestados') => {
     const next = new URLSearchParams(params)
     if (s === 'all') next.delete('status')
     else next.set('status', s)
@@ -58,7 +72,7 @@ export function Shelf() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return books.filter((b) =>
-      (status === 'all' || b.status === status) &&
+      (status === 'all' || (status === 'emprestados' ? !!b.loaned_to : b.status === status)) &&
       (format === 'all' || b.format === format) &&
       (!q || [b.title, b.authors ?? '', b.isbn ?? '', ...b.categories].join(' ').toLowerCase().includes(q)))
   }, [books, status, format, query])
@@ -83,7 +97,13 @@ export function Shelf() {
       const byId = new Map(books.map((b) => [b.id, b]))
       return [['Minha ordem', order.map((id) => byId.get(id)!).filter((b) => b && filtered.includes(b))]]
     }
-    if (group === 'status') return STATUS_ORDER.map((s) => [STATUS_LABEL[s], filtered.filter((b) => b.status === s)] as [string, Book[]]).filter((g) => g[1].length)
+    // the loaned books, out of the house: a shelf of their own
+    if (status === 'emprestados') return [[LOANS_OUT, filtered]]
+    if (group === 'status') {
+      const out = STATUS_ORDER.map((s) => [STATUS_LABEL[s], filtered.filter((b) => b.status === s)] as [string, Book[]])
+      out.push([LOANS, filtered.filter((b) => b.loaned_to)])
+      return out.filter((g) => g[1].length)
+    }
     if (group === 'cat') {
       const m = new Map<string, Book[]>()
       for (const b of filtered) {
@@ -104,7 +124,7 @@ export function Shelf() {
       return out.filter((g) => g[1].length)
     }
     return [['Minha ordem', [...filtered].sort(byManual)]]
-  }, [arranging, order, books, filtered, group, shelves, links])
+  }, [arranging, order, books, filtered, group, shelves, links, status])
 
   const startArranging = () => {
     setGroup('manual')
@@ -170,7 +190,7 @@ export function Shelf() {
     <>
       <PageTitle
         title="A estante"
-        subtitle={`${books.length} ${books.length === 1 ? 'volume' : 'volumes'}${books.some((b) => b.loaned_to) ? ` · ${books.filter((b) => b.loaned_to).length} emprestado` : ''}`}
+        subtitle={`${books.length} ${books.length === 1 ? 'volume' : 'volumes'}${loans.length ? ` · ${loans.length} ${loans.length === 1 ? 'emprestado' : 'emprestados'}` : ''}`}
         right={
           <div className="flex gap-0.5 rounded-full border border-line p-[3px]">
             {viewIcons.map(([v, icon, label]) => (
@@ -199,6 +219,16 @@ export function Shelf() {
             {s === 'all' ? 'Todos' : `${STATUS_LABEL[s]} · ${counts[s]}`}
           </Chip>
         ))}
+        {loans.length > 0 && (
+          <button
+            type="button"
+            aria-pressed={status === 'emprestados'}
+            onClick={() => setStatus('emprestados')}
+            className={`chip-loan flex h-[34px] flex-none items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] ${status === 'emprestados' ? 'on font-semibold' : ''}`}
+          >
+            <i className="chip-tag" aria-hidden="true" />Emprestados · {loans.length}
+          </button>
+        )}
       </div>
 
       {view === 'case' ? (
@@ -255,7 +285,24 @@ export function Shelf() {
               Toque num livro para pegá-lo. Depois toque no livro que deve ficar à direita dele, ou em Fim.
             </p>
           )}
-          {groups.map(([name, list]) => (
+          {groups.map(([name, list]) => !arranging && (status === 'emprestados' || (group === 'status' && name === LOANS)) ? (
+            <section key={name}>
+              <div className="mb-2 mt-[18px] flex items-baseline justify-between">
+                <h2 className="font-serif text-[19px] italic text-wood-ink">{name}</h2>
+                <span className="text-[13px] text-muted">{list.length} {list.length === 1 ? 'livro' : 'livros'}</span>
+              </div>
+              <div className="case case-loans">
+                {list.map((b, i) => (
+                  <button key={b.id} data-flip={`fora-${b.id}`} type="button" onClick={(e) => tap(b, e)} aria-label={`${b.title}, com ${b.loaned_to}`} className="case-slot">
+                    <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={70} />
+                    <i className="loan-tag" style={{ animationDelay: `${-i * 0.9}s` }} aria-hidden="true">
+                      <span>com {b.loaned_to}{b.loaned_at && <small>{loanedAgo(b.loaned_at)}</small>}</span>
+                    </i>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : (
             <section key={name}>
               <div className="mb-2 mt-[18px] flex items-baseline justify-between">
                 <h2 className="font-serif text-[19px] italic text-wood-ink">{name}</h2>
@@ -279,7 +326,9 @@ export function Shelf() {
           ))}
           {!arranging && (
             <p className="mt-3 text-center text-xs text-muted">
-              {mode === 'spine' ? 'A fita vermelha marca o livro que você está lendo' : 'Toque numa capa para abrir o livro'}
+              {status === 'emprestados'
+                ? 'Toque num livro para ver os detalhes ou marcar como devolvido'
+                : mode === 'spine' ? 'A fita vermelha marca o livro que você está lendo' : 'Toque numa capa para abrir o livro'}
             </p>
           )}
         </>
@@ -304,7 +353,9 @@ export function Shelf() {
                 <span className="truncate text-[13px] text-muted">{b.authors}</span>
                 <span className="flex items-center gap-1.5">
                   <StatusPill status={b.status} />
-                  <span className="text-[13px] text-muted">{FORMAT_LABEL[b.format]}{b.loaned_to ? ` · com ${b.loaned_to}` : ''}</span>
+                  {b.loaned_to
+                    ? <span className="loan-pill truncate rounded-full px-2 py-px text-xs">com {b.loaned_to}{b.loaned_at ? ` · ${loanedAgo(b.loaned_at)}` : ''}</span>
+                    : <span className="text-[13px] text-muted">{FORMAT_LABEL[b.format]}</span>}
                 </span>
               </span>
               {b.rating ? <span className="text-[13px]"><Stars value={b.rating} /></span> : null}
@@ -325,6 +376,7 @@ function SpineSlot({ book, lifted, onTap }: { book: Book; lifted: boolean; onTap
   return (
     <button type="button" data-flip={book.id} onClick={onTap} aria-label={`${book.title}, ${book.authors ?? ''}`} className={`case-slot ${lifted ? 'lifted' : ''}`} style={style}>
       {book.status === 'lendo' && <i className="ribbon" style={{ bottom: height - 16 }} />}
+      {book.loaned_to && <i className="spine-tag" style={{ top: `calc(var(--rh) - ${height - 4}px)` }} aria-hidden="true" />}
       <span className={`book-spine ${isLight(c1) ? 'light' : ''}`} style={{ height }}>
         <b>{book.title}</b>
       </span>
