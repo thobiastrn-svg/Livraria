@@ -939,6 +939,13 @@ $$;
 revoke all on function public.save_push_subscription(text, text, text) from public, anon;
 grant execute on function public.save_push_subscription(text, text, text) to authenticated;
 
+-- A função reading-reminder roda com a chave de serviço do Supabase:
+-- ela lê o horário de cada pessoa, o livro que está lendo e os dias de
+-- leitura, marca o dia do último aviso e esquece aparelhos que sumiram.
+grant select, update on public.profiles to service_role;
+grant select on public.books, public.reading_days to service_role;
+grant select, delete on public.push_subscriptions to service_role;
+
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
