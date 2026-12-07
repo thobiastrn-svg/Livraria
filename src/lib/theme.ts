@@ -22,16 +22,31 @@ export function syncThemeColor() {
   if (meta) meta.setAttribute('content', isDark() ? '#13201a' : '#f4eee3')
 }
 
+import { motionLevel } from './motion'
+
+export const THEME_EVENT = 'livraria:theme'
+let shiftTimer = 0
+
 export function applyTheme(mode: ThemeMode) {
+  const wasDark = isDark()
   try {
     if (mode === 'system') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, mode)
   } catch {
     /* storage unavailable: theme still applies for this visit */
   }
+  // the colours fade into each other instead of jumping
+  if (motionLevel() !== 'off') {
+    const root = document.documentElement
+    root.classList.add('theme-shift')
+    clearTimeout(shiftTimer)
+    shiftTimer = window.setTimeout(() => root.classList.remove('theme-shift'), 1800)
+  }
   if (mode === 'system') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = mode
   syncThemeColor()
+  // the room reacts: the sun sets and the lamp comes down, or the lamp goes up and the sun rises
+  if (isDark() !== wasDark) window.dispatchEvent(new CustomEvent<boolean>(THEME_EVENT, { detail: isDark() }))
 }
 
 export function loadPref<T extends string>(key: string, fallback: T, allowed: readonly T[]): T {

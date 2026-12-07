@@ -182,7 +182,7 @@ export function BookDetail() {
           <Link to={`/livro/${book.id}/editar`} className="flex h-11 items-center rounded-full bg-bg px-4 text-sm font-semibold">Editar</Link>
         </div>
         <span ref={heroRef} data-cover-hero className="relative">
-          <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={132} className="shadow-[0_14px_28px_rgba(60,40,20,.3)]" />
+          <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={132} className="lit shadow-[0_14px_28px_rgba(60,40,20,.3)]" />
           {book.status === 'lendo' && <i className="bookmark" />}
         </span>
         <div className="text-center">

@@ -128,7 +128,7 @@ export function Home() {
       )}
 
       {bookYear && bookYearCount > 0 && (
-        <Link to={`/anuario/${bookYear}`} className="mv-shine relative mt-3 flex items-center justify-between gap-3 overflow-hidden rounded-[4px] bg-surface2 px-5 py-3.5 lg:max-w-xl">
+        <Link to={`/anuario/${bookYear}`} className="mv-shine lit relative mt-3 flex items-center justify-between gap-3 overflow-hidden rounded-[4px] bg-surface2 px-5 py-3.5 lg:max-w-xl">
           <span>
             <span className="eyebrow block">{bookYear === year ? 'Dezembro chegou' : 'Ano novo, estante nova'}</span>
             <span className="mt-1 block font-serif text-[18px]">Seu anuário de <i className="text-accent">{bookYear}</i> está pronto</span>
@@ -144,7 +144,7 @@ export function Home() {
             {reading.map((b) => (
               <Link key={b.id} to={`/livro/${b.id}`} className="flex items-stretch gap-4">
                 <span className="relative flex-none">
-                  <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={84} className="shadow-[0_6px_14px_rgba(60,40,20,.22)]" />
+                  <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={84} className="lit shadow-[0_6px_14px_rgba(60,40,20,.22)]" />
                   <i className="bookmark" />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
@@ -166,7 +166,7 @@ export function Home() {
       )}
 
       {quote && quoteBook && (
-        <Link to={`/livro/${quoteBook.id}`} className="mt-[22px] block rounded-[4px] bg-surface2 px-[18px] py-4">
+        <Link to={`/livro/${quoteBook.id}`} className="lit mt-[22px] block rounded-[4px] bg-surface2 px-[18px] py-4">
           <p className="mv-reveal whitespace-pre-line font-serif text-[17px] italic leading-[1.4]">
             <span className="ink-cap mv-ink">{Array.from(quote.content)[0]}</span>{Array.from(quote.content).slice(1).join('')}
           </p>

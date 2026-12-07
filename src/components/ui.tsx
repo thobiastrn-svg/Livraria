@@ -154,7 +154,7 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
 export function SectionHead({ title, action, chapter, size = 22 }: { title: string; action?: ReactNode; chapter?: number; size?: number }) {
   return (
     <div className="mb-3 flex items-baseline gap-2.5">
-      {chapter ? <span className="font-serif text-[13px] tracking-[.08em] text-seal">CAP. {ROMAN[chapter - 1] ?? chapter}</span> : null}
+      {chapter ? <span className="glint-seal font-serif text-[13px] tracking-[.08em] text-seal">CAP. {ROMAN[chapter - 1] ?? chapter}</span> : null}
       <h2 className="font-serif font-normal leading-tight" style={{ fontSize: size }}>{title}</h2>
       <span className="chapter-rule" aria-hidden="true" />
       {action}
