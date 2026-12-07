@@ -51,14 +51,20 @@ export function AddBook() {
     setSearchError(null)
     try {
       const r = await searchBooks(term, ctrl.signal)
+      if (ctrl.signal.aborted) return
       setResults(r)
       setSearched(term)
+      // an ISBN nobody knows: open the form with the ISBN filled in, instead of a dead end
+      if (!r.length && looksLikeIsbn(term)) {
+        setPicked({ ...emptyBook(), isbn: term.replace(/[-\s]/g, '') })
+        toast('Não achamos os dados deste ISBN. Preencha o título e o resto.')
+      }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setSearchError(e instanceof Error ? e.message : 'A busca falhou.')
     } finally {
       if (abort.current === ctrl) setSearching(false)
     }
-  }, [])
+  }, [toast])
 
   useEffect(() => {
     if (looksLikeIsbn(query)) { run(query); return }
@@ -137,7 +143,7 @@ export function AddBook() {
 
       {!query && (
         <p className="mt-6 text-[13px] text-muted">
-          Os dados vêm da Google Books. Se a capa ou a sinopse vierem erradas, dá para corrigir antes de salvar ou depois, em Editar.
+          Os dados vêm da Google Books, da Open Library e, para ISBNs brasileiros, da BrasilAPI. Se a capa ou a sinopse vierem erradas, dá para corrigir antes de salvar ou depois, em Editar.
         </p>
       )}
 

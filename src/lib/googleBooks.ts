@@ -205,16 +205,81 @@ async function olSynopsis(found: FoundBook): Promise<string> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// BrasilAPI: free public lookup of Brazilian ISBNs (it asks the Brazilian book
+// databases, where Google and Open Library often have nothing).
+// ---------------------------------------------------------------------------
+interface BrasilIsbn {
+  isbn?: string
+  title?: string
+  subtitle?: string | null
+  authors?: string[]
+  publisher?: string | null
+  synopsis?: string | null
+  year?: number | null
+  page_count?: number | null
+  subjects?: string[]
+  cover_url?: string | null
+}
+
+async function brasilApiIsbn(isbn: string, signal?: AbortSignal): Promise<FoundBook[]> {
+  const res = await fetch(`https://brasilapi.com.br/api/isbn/v1/${isbn}`, { signal })
+  if (res.status === 404 || res.status === 400) return []
+  if (!res.ok) throw new Error('A busca de livros não respondeu. Tente de novo.')
+  const d = (await res.json()) as BrasilIsbn
+  if (!d.title) return []
+  const title = d.subtitle && d.title.length < 40 ? `${d.title}: ${d.subtitle}` : d.title
+  return [{
+    key: 'br:' + (d.isbn ?? isbn),
+    title,
+    authors: (d.authors ?? []).join(', '),
+    isbn: d.isbn ?? isbn,
+    cover_url: d.cover_url ?? '',
+    synopsis: plainText(d.synopsis ?? ''),
+    categories: [...new Set((d.subjects ?? []).map(translateCategory))].slice(0, 3),
+    pages: d.page_count ?? null,
+    publisher: d.publisher ?? '',
+    published_year: d.year ? String(d.year) : '',
+  }]
+}
+
+/** An ISBN asks every source in turn until one knows the book: Google, Open Library, then the Brazilian databases. */
+async function searchIsbn(isbn: string, signal?: AbortSignal): Promise<FoundBook[]> {
+  const sources = [
+    () => googleSearch(`isbn:${isbn}`, signal),
+    () => olSearch({ isbn }, signal),
+    () => brasilApiIsbn(isbn, signal),
+  ]
+  let failure: unknown = null
+  for (const source of sources) {
+    try {
+      const found = await source()
+      if (found.length) {
+        // no cover in the result: Open Library may still have one for this ISBN (the cover falls back to a drawn one if not)
+        return found.map((f) => ({
+          ...f,
+          isbn: f.isbn || isbn,
+          cover_url: f.cover_url || `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
+        }))
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e
+      failure = e
+    }
+  }
+  if (failure && !(failure instanceof RateLimitError)) throw failure
+  return []
+}
+
 export async function searchBooks(query: string, signal?: AbortSignal, lang?: string): Promise<FoundBook[]> {
   const q = query.trim()
   if (!q) return []
-  const isbn = looksLikeIsbn(q) ? q.replace(/[-\s]/g, '') : ''
+  if (looksLikeIsbn(q)) return searchIsbn(q.replace(/[-\s]/g, '').toUpperCase(), signal)
   try {
-    return await googleSearch(isbn ? `isbn:${isbn}` : q, signal, lang)
+    return await googleSearch(q, signal, lang)
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e
-    const plain = q.replace(/\b(intitle|inauthor):/g, ' ')
-    return olSearch(isbn ? { isbn } : { q: plain }, signal)
+    return olSearch({ q: q.replace(/\b(intitle|inauthor):/g, ' ') }, signal)
   }
 }
 /** Looks a book up by ISBN. With expectedTitle, a result whose title does not match is ignored (protects against typos in the ISBN). */
