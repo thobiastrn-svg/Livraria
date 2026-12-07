@@ -148,17 +148,33 @@ function note(c: Ctx) {
   })
 }
 
-/** Drawn by the lamp in the corner, a moth flies in, circles the light clumsily and leaves. */
+/** A moth comes in from the dark, drawn to the hanging lamp: it circles the bulb, bumps into it, rests on the shade and leaves. */
 function moth(c: Ctx) {
-  const W = innerWidth, s = c.discreto ? 0.75 : 1, lx = W - 70, ly = 50
+  const W = innerWidth, s = c.discreto ? 0.75 : 1, sl = c.discreto ? 1.35 : 1
+  const bulb = document.querySelector('.amb-bulb')?.getBoundingClientRect()
+  if (!bulb || !bulb.width) return Promise.resolve()
+  // the moth's centre on a point
+  const bx = bulb.left + bulb.width / 2, by = bulb.top + bulb.height / 2
+  const at = (x: number, y: number, r = 0) => `translate(${x - 15 * s}px,${y - 10 * s}px) rotate(${r}deg) scale(${s})`
   const e = mk(c, '<svg class="ap-mt" viewBox="0 0 30 20"><g class="wl"><path d="M15 10C10 0 1 1 2 7c1 5 8 5 13 3z"/><path d="M15 10c-4 3-10 8-8 9 3 1 7-4 8-9z"/></g><g class="wr"><path d="M15 10c5-10 14-9 13-3-1 5-8 5-13 3z"/><path d="M15 10c4 3 10 8 8 9-3 1-7-4-8-9z"/></g><ellipse cx="15" cy="11" rx="1.4" ry="5"/></svg>')
-  const ks: Keyframe[] = [{ transform: `translate(-40px,${c.floor * 0.5}px) scale(${s})` }]
-  for (let i = 0; i < 10; i++) {
-    const a = i * 1.25 + rnd(-0.5, 0.5), r = rnd(14, 42) * s
-    ks.push({ transform: `translate(${lx + Math.cos(a) * r * 1.5}px,${ly + Math.sin(a) * r}px) rotate(${rnd(-35, 35)}deg) scale(${s})` })
+  const fromLeft = bx > W / 2
+  const ks: Keyframe[] = [
+    { transform: at(fromLeft ? -40 : W + 40, c.floor * 0.45, fromLeft ? 30 : -30), offset: 0 },
+    { transform: at(bx + (fromLeft ? -90 : 90), by + 70, rnd(-20, 20)), offset: 0.14 },
+  ]
+  // loops around the bulb, closer each time, with a bump into the light now and then
+  const loops = 14
+  for (let i = 0; i < loops; i++) {
+    const p = 0.18 + (i / loops) * 0.5
+    if (i % 4 === 3) { ks.push({ transform: at(bx + rnd(-3, 3), by + 4, rnd(-50, 50)), offset: p }); continue }
+    const a = i * 1.7 + rnd(-0.4, 0.4), r = (40 - i * 1.6) * s
+    ks.push({ transform: at(bx + Math.cos(a) * r * 1.4, by + 6 + Math.sin(a) * r, rnd(-40, 40)), offset: p })
   }
-  ks.push({ transform: `translate(${W * 0.4}px,-40px) rotate(-20deg) scale(${s})` })
-  return done(e.animate(ks, { duration: 8200 * (c.discreto ? 1.35 : 1), easing: 'ease-in-out' })).then(() => e.remove())
+  // rests on the shade for a moment, then flutters off into the dark
+  ks.push({ transform: at(bx + 14, by - 21, 8), offset: 0.72 }, { transform: at(bx + 14, by - 21, 8), offset: 0.84 })
+  ks.push({ transform: at(fromLeft ? -50 : W + 50, by + 160, fromLeft ? -25 : 25), offset: 1 })
+  const fly = e.animate(ks, { duration: 9500 * sl, easing: 'ease-in-out' })
+  return done(fly).then(() => e.remove())
 }
 
 /** Perched on top of a card, an owl appears in silence, blinks twice, looks around and fades. */

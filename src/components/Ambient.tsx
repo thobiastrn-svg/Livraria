@@ -26,14 +26,13 @@ function Lamp() {
 
 /**
  * The room around the pages. By day a beam of sunlight with dust that flees from your finger; by night a hanging
- * lamp whose light follows your finger like a lantern, and fireflies that come close while you hold the screen.
+ * lamp that keeps its light still, and fireflies that come close while you hold the screen.
  * Changing the theme is an event of its own: the sun sets and the lamp comes down, or the lamp goes up and the sun rises.
  */
 export const Ambient = memo(function Ambient() {
   const [shift, setShift] = useState<Shift>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const beam = useRef<HTMLDivElement>(null)
-  const glow = useRef<HTMLDivElement>(null)
 
   // the theme changing: sky, sun and lamp for a couple of seconds
   useEffect(() => {
@@ -73,7 +72,6 @@ export const Ambient = memo(function Ambient() {
       const hx = W * (0.05 + rand(i, 5) * 0.9), hy = H * (0.15 + rand(i, 6) * 0.75)
       return { x: hx, y: hy, hx, hy, vx: 0, vy: 0, ph: rand(i, 7) * 6.28 }
     })
-    const lantern = { x: 0, y: 0 }
 
     const at = (x: number, y: number) => { P.x = x; P.y = y; P.active = true }
     const onMove = (e: PointerEvent) => { if (e.pointerType === 'mouse' || P.down) at(e.clientX, e.clientY) }
@@ -94,7 +92,6 @@ export const Ambient = memo(function Ambient() {
     const rest = () => {
       ctx.clearRect(0, 0, W, H)
       if (beam.current) beam.current.style.transform = ''
-      if (glow.current) glow.current.style.transform = ''
     }
     const frame = () => {
       raf = 0
@@ -120,15 +117,7 @@ export const Ambient = memo(function Ambient() {
           ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill()
         }
       } else {
-        // the lamp light follows the finger like a lantern; the fireflies come close while you hold
-        const g = glow.current
-        if (g) {
-          const r = g.getBoundingClientRect()
-          const cx = r.left + r.width / 2 - lantern.x, cy = r.top + r.height / 2 - lantern.y
-          const tx = P.active ? P.x - cx : 0, ty = P.active ? P.y - cy : 0
-          lantern.x += (tx - lantern.x) * 0.06; lantern.y += (ty - lantern.y) * 0.06
-          g.style.transform = `translate(${lantern.x}px, ${lantern.y}px)`
-        }
+        // the lamp stays still; only the fireflies come close while you hold
         for (const b of bugs) {
           const gx = P.down ? P.x + Math.cos(t * 1.3 + b.ph) * 34 : b.hx + Math.cos(t * 0.5 + b.ph) * 22
           const gy = P.down ? P.y + Math.sin(t * 1.7 + b.ph) * 26 : b.hy + Math.sin(t * 0.7 + b.ph) * 18
@@ -166,7 +155,7 @@ export const Ambient = memo(function Ambient() {
           <div ref={beam} className="amb-beam" />
         </div>
         <div className="amb-night">
-          <div ref={glow} className="amb-lamp" />
+          <div className="amb-lamp" />
           <Lamp />
         </div>
       </div>
