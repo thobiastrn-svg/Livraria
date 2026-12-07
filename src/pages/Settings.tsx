@@ -24,12 +24,12 @@ function ProfileSection() {
   }
   return (
     <>
-      <label className="mb-2 block text-[13px] font-semibold text-muted" htmlFor="perfil-nome">Seu nome para os amigos</label>
+      <label className="mb-2 block text-[13px] font-semibold text-muted" htmlFor="perfil-nome">Seu nome</label>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <input id="perfil-nome" className="field" placeholder={fallback ? `Ex.: ${fallback}` : 'Seu nome'} value={value} onChange={(e) => setName(e.target.value)} onBlur={save} maxLength={40} />
         <button type="submit" className="h-[46px] flex-none rounded-full bg-accent px-4 font-semibold text-on-accent">Salvar</button>
       </form>
-      <p className="mt-2 text-xs text-muted">Aparece quando você empresta um livro: “emprestado por {value.trim() || fallback || 'você'}”.</p>
+      <p className="mt-2 text-xs text-muted">Aparece na saudação do Início e quando você empresta um livro: “emprestado por {value.trim() || fallback || 'você'}”.</p>
       <div className="mt-4">
         <FindableSwitch on={profile?.findable ?? true} onChange={async (v) => { if (await saveProfile({ findable: v })) toast(v ? 'Seus amigos podem te encontrar pelo e-mail' : 'Ninguém te encontra pelo e-mail; convites só pelo link') }} />
       </div>
@@ -161,27 +161,6 @@ function DataSection() {
     toast('Planilha exportada')
   }
 
-  const incomplete = books.filter((b) => !b.cover_url || !b.synopsis)
-
-  const completeAll = async () => {
-    setError(null)
-    setResult(null)
-    const list = [...incomplete]
-    setPhase({ label: 'Buscando capas e sinopses', done: 0, total: list.length })
-    try {
-      const n = await enrichBooks(list, (done) => setPhase({ label: 'Buscando capas e sinopses', done, total: list.length }))
-      const missing = list.length - n
-      setResult(`${n} ${n === 1 ? 'livro completado' : 'livros completados'}.` + (missing ? ` ${missing} ${missing === 1 ? 'não foi encontrado' : 'não foram encontrados'} com segurança; complete em Editar.` : ''))
-    } catch (err) {
-      setError(
-        err instanceof Error && err.name === 'RateLimitError'
-          ? 'A Google Books pediu uma pausa. Espere um minuto e toque de novo: o app continua de onde parou.'
-          : 'A busca parou no meio. Toque de novo para continuar.',
-      )
-    } finally {
-      setPhase(null)
-    }
-  }
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -214,17 +193,9 @@ function DataSection() {
 
   return (
     <div className="grid gap-3 rounded-lg bg-surface p-4">
-      <button type="button" onClick={completeAll} disabled={!!phase || !incomplete.length} className="flex min-h-12 items-center gap-3 rounded-lg bg-accent px-4 py-2 text-left font-semibold text-on-accent disabled:opacity-40">
-        <Icon name="search" />
-        <span>
-          Completar dados dos livros
-          <span className="block text-[13px] font-normal opacity-85">
-            {incomplete.length ? `${incomplete.length} sem capa ou sinopse · busca na Google Books e Open Library` : 'Todos os livros estão completos'}
-          </span>
-        </span>
-      </button>
-      <Link to="/completar" className="flex h-12 items-center gap-3 rounded-full bg-surface2 px-4 font-semibold">
-        <Icon name="case" /> Completar a estante: páginas, datas e capas
+      <Link to="/completar" className="flex min-h-12 items-center gap-3 rounded-full bg-surface2 px-4 py-1.5 font-semibold">
+        <Icon name="case" />
+        <span className="leading-tight">Completar a estante<span className="block text-[12.5px] font-normal text-muted">Capas, sinopses, páginas e datas que faltam</span></span>
       </Link>
       <button type="button" onClick={exportCsv} disabled={!books.length} className="flex h-12 items-center gap-3 rounded-full bg-surface2 px-4 font-semibold disabled:opacity-40">
         <Icon name="download" /> Exportar planilha (CSV)
@@ -258,9 +229,11 @@ export function Settings() {
   const [vivos, setVivos] = useState<Vivos>(getVivos)
   const [params] = useSearchParams()
   const dataRef = useRef<HTMLElement>(null)
+  const goalRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    if (params.get('secao') === 'dados') dataRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const target = params.get('secao') === 'dados' ? dataRef.current : params.get('secao') === 'meta' ? goalRef.current : null
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [params])
 
   return (
@@ -275,7 +248,7 @@ export function Settings() {
       </section>
 
       <section className="mt-7">
-        <SectionHead title="Perfil e empréstimos" />
+        <SectionHead title="Perfil" />
         <ProfileSection />
       </section>
 
@@ -293,14 +266,14 @@ export function Settings() {
           options={[['completo', 'Completo'], ['discreto', 'Discreto'], ['desligado', 'Desligado']]}
         />
         <p className="mt-2 text-xs text-muted">
-          {vivos === 'completo' ? 'Luz e poeira no papel de dia, vaga-lumes à noite, a fita balançando, as reações aos seus gestos e, de vez em quando, uma visita: o gato da livraria, pássaros de papel, uma pena, um bilhete com uma citação sua.'
+          {vivos === 'completo' ? 'Luz e poeira no papel de dia, vaga-lumes e a luminária à noite, a fita balançando, as reações aos seus gestos e, de vez em quando, uma visita: o gato da livraria, pássaros de papel, um bilhete com uma citação sua e, à noite, a coruja e a mariposa em volta da lâmpada.'
             : vivos === 'discreto' ? 'A fita balançando, as reações aos seus gestos e visitas mais raras e menores.'
             : 'Nada se mexe.'}
           {' '}Com “reduzir movimento” ligado no celular, tudo fica parado.
         </p>
       </section>
 
-      <section className="mt-7">
+      <section ref={goalRef} className="mt-7 scroll-mt-4">
         <SectionHead title="Meta" />
         <GoalStepper />
       </section>
@@ -322,7 +295,7 @@ export function Settings() {
       >
         <Icon name="logout" /> Sair
       </button>
-      <p className="mt-4 text-center text-xs text-muted">Minha Livraria · seus dados ficam na sua conta do Supabase</p>
+      <p className="mt-4 text-center text-xs text-muted">Minha Livraria · seus livros e anotações ficam guardados na sua conta</p>
     </>
   )
 }

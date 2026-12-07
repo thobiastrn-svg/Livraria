@@ -12,7 +12,7 @@ import { FORMAT_LABEL } from '../lib/types'
 import { finishedIn, pct, streak } from '../lib/stats'
 import { bookColors } from '../lib/color'
 import { agoPhrase } from '../lib/dates'
-import { applyTheme, isDark } from '../lib/theme'
+import { isDark, toggleTheme as switchTheme } from '../lib/theme'
 import { countUp } from '../lib/motion'
 
 const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
@@ -59,8 +59,8 @@ export function Home() {
   }, [loading, done, books.length])
 
   const toggleTheme = () => {
-    applyTheme(dark ? 'light' : 'dark')
-    setDark(!dark)
+    switchTheme()
+    setDark(isDark())
   }
 
   let chapter = 0
@@ -106,7 +106,7 @@ export function Home() {
       )}
 
       {books.length > 0 && (
-        <Link to={goal ? '/numeros' : '/ajustes'} className="exlibris mt-[22px] block px-5 py-[18px] text-center lg:max-w-xl" aria-label={goal ? `${done} de ${goal} livros lidos em ${year}` : `${done} livros lidos em ${year}`}>
+        <Link to={goal ? '/numeros' : '/ajustes?secao=meta'} className="exlibris mt-[22px] block px-5 py-[18px] text-center lg:max-w-xl" aria-label={goal ? `${done} de ${goal} livros lidos em ${year}` : `${done} livros lidos em ${year}`}>
           <p className="font-serif text-[13px] italic text-faint">— Ex libris · {year} —</p>
           <p className="mt-1.5 flex items-baseline justify-center gap-2">
             <span className="font-serif text-[56px] leading-none tabular-nums">{shown ?? done}</span>

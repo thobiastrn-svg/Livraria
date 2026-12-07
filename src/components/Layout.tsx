@@ -31,7 +31,10 @@ function Brand() {
 /** Desktop: fixed sidebar. */
 function Sidebar({ pathname }: { pathname: string }) {
   const { session } = useAuth()
+  const { profile } = useData()
   const email = session?.user.email ?? ''
+  const name = profile?.display_name?.trim() ?? ''
+  const initials = name ? name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('') : email.slice(0, 2)
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] flex-col border-r border-line bg-[var(--surface)] px-3.5 py-5 lg:flex">
       <Brand />
@@ -58,11 +61,11 @@ function Sidebar({ pathname }: { pathname: string }) {
       </nav>
       <Link to="/ajustes" className="mt-auto flex items-center gap-2.5 border-t border-line pt-4">
         <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-accent text-xs font-bold uppercase text-on-accent">
-          {email.slice(0, 2)}
+          {initials}
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-[13px] font-semibold">{email}</span>
-          <span className="block text-xs text-faint">Minha conta</span>
+          <span className="block truncate text-[13px] font-semibold">{name || email}</span>
+          <span className="block truncate text-xs text-faint">{name ? email : 'Minha conta'}</span>
         </span>
       </Link>
     </aside>

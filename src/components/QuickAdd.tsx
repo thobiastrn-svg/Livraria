@@ -9,6 +9,7 @@ import { Icon, type IconName } from './Icon'
 import { ProgressSheet } from './ProgressSheet'
 import { ColophonSheet } from './ColophonSheet'
 import { Sheet } from './Sheet'
+import { NoteSheet } from './NoteSheet'
 
 type Kind = 'livro' | 'nota' | 'pagina'
 const ITEMS: [Kind, string, IconName, number, number][] = [
@@ -27,6 +28,7 @@ export function QuickAdd() {
   const [pick, setPick] = useState<'nota' | 'pagina' | null>(null)
   const [progress, setProgress] = useState<Book | null>(null)
   const [colophon, setColophon] = useState<Book | null>(null)
+  const [noteFor, setNoteFor] = useState<Book | null>(null)
 
   useEffect(() => { setOpen(false) }, [pathname])
   useEffect(() => {
@@ -42,7 +44,7 @@ export function QuickAdd() {
   const act = (kind: 'nota' | 'pagina', b: Book) => {
     setPick(null)
     if (kind === 'pagina') setProgress(b)
-    else navigate(`/livro/${b.id}/editar?foco=anotacoes`)
+    else setNoteFor(b)
   }
 
   const choose = (kind: Kind) => {
@@ -118,6 +120,7 @@ export function QuickAdd() {
       {progress && (
         <ProgressSheet book={progress} open onClose={() => setProgress(null)} onReachedEnd={(b) => { setProgress(null); setColophon(b) }} />
       )}
+      {noteFor && <NoteSheet book={noteFor} open onClose={() => setNoteFor(null)} />}
       {colophon && <ColophonSheet book={colophon} open onClose={() => setColophon(null)} />}
       </>, document.body)}
     </>

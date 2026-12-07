@@ -59,6 +59,20 @@ function missingOf(list: Book[], total: number | null) {
   return out
 }
 
+/**
+ * How far the reader is: whole volumes only. A 0,5 or 2,5 (short story, prelude) shows on the shelf
+ * but does not count against the total, so a 3-volume series never reads "4 de 3".
+ */
+export function progressOf(s: Series): { read: number; total: number } {
+  const main = s.books.filter((b) => b.series_number == null || Number.isInteger(b.series_number))
+  const total = s.total ?? main.length + s.missing.length
+  const read = main.filter((b) => b.status === 'lido').length
+  return { read: Math.min(read, total), total }
+}
+
+/** A book of the series given up on: the app stops pushing the next volume. */
+export const abandonedIn = (s: Series) => s.books.find((b) => b.status === 'abandonado') ?? null
+
 /** The next volume after a book: a book on the shelf, a missing number, or nothing (the end). */
 export function nextIn(s: Series, book: Book): { book?: Book; missing?: number } | null {
   const i = s.books.findIndex((b) => b.id === book.id)

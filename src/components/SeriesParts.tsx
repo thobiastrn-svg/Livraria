@@ -4,7 +4,7 @@ import { useData } from '../context/DataContext'
 import { Cover } from './Cover'
 import { Sheet } from './Sheet'
 import { ProgressBar } from './ui'
-import { nextIn, numLabel, seriesKey, seriesOf, type Series } from '../lib/series'
+import { abandonedIn, nextIn, numLabel, progressOf, seriesKey, seriesOf, type Series } from '../lib/series'
 import { STATUS_LABEL, type Book } from '../lib/types'
 
 export const seriesPath = (key: string) => `/serie/${encodeURIComponent(key)}`
@@ -50,9 +50,9 @@ function useNextAction(series: Series, next: ReturnType<typeof nextIn>) {
 /** On the book page: the whole series, how far you are in it and what comes next. */
 export function SeriesCard({ book, series }: { book: Book; series: Series }) {
   const navigate = useNavigate()
-  const read = series.books.filter((b) => b.status === 'lido').length
-  const total = series.total ?? Math.max(series.books.length + series.missing.length, series.books.length)
-  const next = nextIn(series, book)
+  const { read, total } = progressOf(series)
+  const gaveUp = abandonedIn(series)
+  const next = gaveUp ? null : nextIn(series, book)
   const action = useNextAction(series, next)
   // books and missing places in order
   const strip: ({ b: Book } | { n: number })[] = []
@@ -88,7 +88,9 @@ export function SeriesCard({ book, series }: { book: Book; series: Series }) {
           </button>
         ))}
       </div>
-      {next ? (
+      {gaveUp ? (
+        <p className="mt-2.5 rounded-xl bg-surface2 p-2.5 text-[13px] text-muted"><b className="block font-serif text-[15px] font-normal text-ink">Série pausada</b>Você abandonou {gaveUp.id === book.id ? 'este livro' : gaveUp.series_number != null ? `o livro ${numLabel(gaveUp.series_number)}` : gaveUp.title}, então o app não sugere o próximo volume.</p>
+      ) : next ? (
         <div className="mt-2.5 flex items-center gap-2.5 rounded-xl bg-accent-soft p-2.5">
           {next.book
             ? <Cover title={next.book.title} authors={next.book.authors} url={next.book.cover_url} spine={next.book.spine_color} width={34} />
@@ -144,18 +146,18 @@ export function ContinueSeries() {
     const out: { s: Series; next: NonNullable<ReturnType<typeof nextIn>>; read: number; last: string }[] = []
     for (const s of seriesOf(books).values()) {
       const read = s.books.filter((b) => b.status === 'lido')
-      if (!read.length || s.books.some((b) => b.status === 'lendo')) continue
+      if (!read.length || s.books.some((b) => b.status === 'lendo') || abandonedIn(s)) continue
       const lastRead = read[read.length - 1]
       const next = nextIn(s, lastRead)
-      if (!next || next.book?.status === 'lido' || next.book?.status === 'abandonado') continue
-      out.push({ s, next, read: read.length, last: lastRead.end_date ?? lastRead.updated_at })
+      if (!next || next.book?.status === 'lido') continue
+      out.push({ s, next, read: progressOf(s).read, last: lastRead.end_date ?? lastRead.updated_at })
     }
     return out.sort((a, b) => b.last.localeCompare(a.last))[0] ?? null
   }, [books])
   const action = useNextAction(pick?.s ?? ({} as Series), pick?.next ?? null)
   if (!pick || !action) return null
   const { s, next, read } = pick
-  const total = s.total ?? s.books.length + s.missing.length
+  const { total } = progressOf(s)
   return (
     <section className="mt-[22px] overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#2b3d33,#1f4d3a)] p-4 text-[#f4eee3]">
       <Link to={seriesPath(s.key)} className="block">

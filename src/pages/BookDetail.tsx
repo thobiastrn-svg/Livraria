@@ -4,18 +4,19 @@ import { useData } from '../context/DataContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
+import { NoteSheet } from '../components/NoteSheet'
 import { ColophonSheet } from '../components/ColophonSheet'
 import { ProgressSheet } from '../components/ProgressSheet'
 import { ReadingDiary } from '../components/ReadingDiary'
 import { BorrowedRibbon, LendPanel, OwnerLoanCard } from '../components/Loans'
 import { NextVolumeSheet, SeriesCard, SeriesLink, useSeriesOf } from '../components/SeriesParts'
-import { numLabel } from '../lib/series'
+import { abandonedIn, numLabel } from '../lib/series'
 import { Empty, Fleuron, IconButton, SectionHead, Skeleton } from '../components/ui'
 import { flyCover, motionLevel } from '../lib/motion'
 import { borrowedLoanOf } from '../lib/loans'
 import { daysBetween, fmtDate, today } from '../lib/dates'
 import { FORMAT_LABEL, STATUS_LABEL } from '../lib/types'
-import type { Book } from '../lib/types'
+import type { Book, Note } from '../lib/types'
 
 /** Where the reader is in the story, named like the parts of a book. */
 function phase(p: number, done: boolean) {
@@ -137,6 +138,7 @@ export function BookDetail() {
   const [tab, setTab] = useState<Tab>('nota')
   const [openSyn, setOpenSyn] = useState(false)
   const [sheet, setSheet] = useState<'progress' | 'colophon' | null>(null)
+  const [writing, setWriting] = useState<false | { note: Note | null }>(false)
   const heroRef = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => { if (heroRef.current) flyCover(heroRef.current) }, [book?.id])
   const series = useSeriesOf(book)
@@ -146,7 +148,7 @@ export function BookDetail() {
   useEffect(() => {
     const before = wasStatus.current
     wasStatus.current = book?.status
-    if (!series || book?.status !== 'lido' || !before || before === 'lido') return
+    if (!series || abandonedIn(series) || book?.status !== 'lido' || !before || before === 'lido') return
     const t = window.setTimeout(() => setNextOpen(true), 2500)
     return () => window.clearTimeout(t)
   }, [book?.status, series])
@@ -307,18 +309,29 @@ export function BookDetail() {
         </>
       ) : (
         <>
+          <button type="button" onClick={() => setWriting({ note: null })} className="mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-dashed border-seal text-[15px] font-semibold text-seal">
+            <Icon name="plus" size={18} /> {tab === 'citacao' ? 'Nova citação' : 'Nova anotação'}
+          </button>
           {list.length ? (
             <div className="mt-1">
-              {list.map((n) => <NoteItem key={n.id} note={n} />)}
+              {list.map((n) => (
+                <NoteItem
+                  key={n.id}
+                  note={n}
+                  onEdit={() => setWriting({ note: n })}
+                  onDelete={() => { if (window.confirm(n.kind === 'citacao' ? 'Excluir esta citação?' : 'Excluir esta anotação?')) void data.deleteNote(n.id) }}
+                />
+              ))}
             </div>
           ) : (
-            <Empty>{tab === 'citacao' ? 'Nenhuma citação ainda. Adicione em Editar.' : 'Nenhuma anotação ainda. Adicione em Editar.'}</Empty>
+            <Empty>{tab === 'citacao' ? 'Nenhuma citação ainda. Guarde aqui os trechos que marcaram você.' : 'Nenhuma anotação ainda. Registre o que você pensou durante a leitura.'}</Empty>
           )}
+          <NoteSheet book={book} open={!!writing} note={writing ? writing.note : null} kind={tab === 'citacao' ? 'citacao' : 'nota'} onClose={() => setWriting(false)} />
         </>
       )}
 
       <Link to={`/livro/${book.id}/editar`} className="mt-10 flex h-12 items-center justify-center gap-2 rounded-full border border-line-strong font-semibold">
-        <Icon name="edit" size={18} /> Editar livro, leitura e anotações
+        <Icon name="edit" size={18} /> Editar livro e leitura
       </Link>
     </>
   )

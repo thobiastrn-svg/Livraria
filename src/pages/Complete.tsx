@@ -120,6 +120,24 @@ export function Complete() {
   const { books, enrichBooks } = useData()
   const toast = useToast()
   const [busy, setBusy] = useState<null | { done: number; total: number }>(null)
+  const [fetching, setFetching] = useState<null | { done: number; total: number }>(null)
+  const [fetchNote, setFetchNote] = useState<string | null>(null)
+  const incomplete = books.filter((b) => !b.cover_url || !b.synopsis)
+
+  const fetchDetails = async () => {
+    const list = [...incomplete]
+    setFetchNote(null)
+    setFetching({ done: 0, total: list.length })
+    try {
+      const n = await enrichBooks(list, (done) => setFetching({ done, total: list.length }))
+      const missing = list.length - n
+      setFetchNote(`${n} ${n === 1 ? 'livro completado' : 'livros completados'}.` + (missing ? ` ${missing} ${missing === 1 ? 'não foi encontrado' : 'não foram encontrados'} com segurança; complete em Editar ou troque a capa abaixo.` : ''))
+    } catch (e) {
+      setFetchNote(e instanceof Error && e.name === 'RateLimitError' ? 'A busca pediu uma pausa. Espere um minuto e toque de novo: o app continua de onde parou.' : 'A busca parou no meio. Toque de novo para continuar.')
+    } finally {
+      setFetching(null)
+    }
+  }
 
   const noPages = books.filter((b) => !b.pages).sort((a, b) => RANK[a.status] - RANK[b.status] || a.title.localeCompare(b.title))
   const counted = noPages.filter((b) => b.status === 'lido' || b.status === 'lendo')
@@ -143,7 +161,7 @@ export function Complete() {
     .map((b) => ({ b, issue: coverIssue(b) }))
     .filter((x): x is { b: Book; issue: { why: string; strong: boolean } } => !!x.issue)
     .sort((x, y) => Number(y.issue.strong) - Number(x.issue.strong) || x.b.title.localeCompare(y.b.title))
-  const done = !noPages.length && !noEnd.length && !covers.length
+  const done = !noPages.length && !noEnd.length && !covers.length && !incomplete.length
 
   return (
     <>
@@ -151,6 +169,22 @@ export function Complete() {
       <p className="font-serif text-[16px] italic leading-normal text-muted">
         Livros sem número de páginas ou sem data de término ficam de fora das contas do ano, e capas ruins enfeiam a estante. Arrume aqui, sem abrir um por um.
       </p>
+
+      {(incomplete.length > 0 || fetchNote) && (
+        <section className="mt-7">
+          <SectionHead title="Sem capa ou sinopse" size={20} action={<span className="text-[13px] text-muted">{incomplete.length}</span>} />
+          <button
+            type="button"
+            disabled={!!fetching || !incomplete.length}
+            onClick={() => void fetchDetails()}
+            className="flex h-11 w-full items-center justify-center rounded-full bg-accent text-sm font-semibold text-on-accent disabled:opacity-60"
+          >
+            {fetching ? `Procurando… ${fetching.done} de ${fetching.total}` : 'Buscar capas e sinopses online'}
+          </button>
+          <p className="mt-2 text-[13px] text-muted">Procura na Google Books e na Open Library, só nos campos vazios.</p>
+          {fetchNote && <p className="mt-2 rounded-lg bg-teal-soft px-3 py-2.5 text-sm text-teal" role="status">{fetchNote}</p>}
+        </section>
+      )}
 
       {done && (
         <div className="mt-10 text-center">

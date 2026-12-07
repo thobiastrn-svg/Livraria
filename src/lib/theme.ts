@@ -79,3 +79,13 @@ export function applyVivos(v: Vivos) {
   if (v === 'completo') delete document.documentElement.dataset.vivos
   else document.documentElement.dataset.vivos = v
 }
+
+/**
+ * The moon/sun button: switches to the other look. When that look is the one the phone would choose anyway,
+ * it goes back to Automático, so a tap never leaves the app stuck in one theme.
+ */
+export function toggleTheme() {
+  const next: ThemeMode = isDark() ? 'light' : 'dark'
+  const phone: ThemeMode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  applyTheme(next === phone ? 'system' : next)
+}

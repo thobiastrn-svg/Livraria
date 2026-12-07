@@ -6,7 +6,7 @@ import { Cover } from '../components/Cover'
 import { Sheet } from '../components/Sheet'
 import { addVolumePath } from '../components/SeriesParts'
 import { BackHeader, Empty, ProgressBar, SearchField } from '../components/ui'
-import { numLabel, seriesKey, seriesOf } from '../lib/series'
+import { numLabel, progressOf, seriesKey, seriesOf } from '../lib/series'
 import { fmtDate, daysBetween } from '../lib/dates'
 import { STATUS_LABEL, type Book } from '../lib/types'
 
@@ -39,7 +39,7 @@ export function SeriesPage() {
 
   const read = s.books.filter((b) => b.status === 'lido')
   const reading = s.books.filter((b) => b.status === 'lendo')
-  const total = s.total ?? s.books.length + s.missing.length
+  const { read: readCount, total } = progressOf(s)
   const authors = [...new Set(s.books.map((b) => (b.authors ?? '').split(',')[0].trim()).filter(Boolean))].join(', ')
   const started = s.books.map((b) => b.start_date).filter((d): d is string => !!d).sort()[0]
   const pages = read.reduce((t, b) => t + (b.pages ?? 0), 0) + reading.reduce((t, b) => t + (b.current_page ?? 0), 0)
@@ -78,7 +78,12 @@ export function SeriesPage() {
     .slice(0, 40)
   const join = async (b: Book) => {
     const n = s.missing[0] ?? Math.floor(Math.max(0, ...s.books.map((x) => x.series_number ?? 0))) + 1
-    if (await updateBooks([b.id], { series_name: s.name, series_number: n, series_total: s.total })) toast(`${b.title} entrou na série como livro ${n}. Dá para mudar o número em Editar.`)
+    // past the total the reader set: the series grows by one, instead of reading "4 de 3"
+    const grows = s.total != null && n > s.total
+    if (grows && !(await updateBooks(s.books.map((x) => x.id), { series_total: n }))) return
+    if (await updateBooks([b.id], { series_name: s.name, series_number: n, series_total: grows ? n : s.total })) {
+      toast(`${b.title} entrou na série como livro ${n}${grows ? `, e a série passou a ter ${n} volumes` : ''}. Dá para mudar o número em Editar.`)
+    }
   }
 
   return (
@@ -88,11 +93,11 @@ export function SeriesPage() {
       <h1 className="mt-1 font-serif text-[30px] font-normal leading-[1.1]">{s.name}</h1>
 
       <div className="mt-4 grid grid-cols-3 gap-2.5">
-        <div className="rounded-xl border border-line bg-surface p-2.5"><b className="block font-serif text-[24px] font-normal">{read.length}<span className="text-[15px] text-muted"> de {total}</span></b><small className="text-xs text-muted">lidos</small></div>
+        <div className="rounded-xl border border-line bg-surface p-2.5"><b className="block font-serif text-[24px] font-normal">{readCount}<span className="text-[15px] text-muted"> de {total}</span></b><small className="text-xs text-muted">lidos</small></div>
         <div className="rounded-xl border border-line bg-surface p-2.5"><b className="block font-serif text-[24px] font-normal">{reading.length}</b><small className="text-xs text-muted">lendo agora</small></div>
         <div className="rounded-xl border border-line bg-surface p-2.5"><b className="block font-serif text-[24px] font-normal">{s.missing.length}</b><small className="text-xs text-muted">faltam na estante</small></div>
       </div>
-      <ProgressBar value={total ? (read.length / total) * 100 : 0} className="mt-3.5 h-1.5" />
+      <ProgressBar value={total ? (readCount / total) * 100 : 0} className="mt-3.5 h-1.5" />
       {(started || pages > 0) && (
         <p className="mt-2 text-xs text-muted">
           {[started && (ends.length === s.books.length && ends.length ? `Lida de ${monthYear(started)} a ${monthYear(ends[ends.length - 1])}` : `Lendo desde ${monthYear(started)}`), pages > 0 && `${pages.toLocaleString('pt-BR')} páginas lidas na série`].filter(Boolean).join(' · ')}
