@@ -785,3 +785,40 @@ update public.books
          'https://m.media-amazon.com/images/I/\4.jpg')
  where cover_url ~ '^https?://(m\.media-amazon\.com|images-[a-z]{2}\.ssl-images-amazon\.com)/images/(W/[^/]+/)?(images/)?I/[A-Za-z0-9+%-]+\.[^/]+$'
    and cover_url !~ '^https://m\.media-amazon\.com/images/I/[A-Za-z0-9+%-]+\.jpg$';
+
+-- =====================================================================
+-- Versão 1.8: cópia das capas no armazenamento do app
+--
+-- Cada capa é baixada (função cover-fetch), tratada no aparelho (sem
+-- bordas brancas, até 600 × 900) e guardada na pasta "covers", dentro de
+-- uma subpasta com o id de quem é dono. A pasta é de leitura pública pelo
+-- endereço exato da imagem, mas ninguém lista a pasta de outra pessoa, e
+-- só a própria pessoa grava ou apaga as suas capas.
+--
+-- A função cover-fetch fica em supabase/functions/cover-fetch/index.ts.
+-- =====================================================================
+alter table public.books add column if not exists cover_original text;     -- de onde a capa veio
+alter table public.books add column if not exists cover_w integer;         -- tamanho da imagem guardada (sem bordas)
+alter table public.books add column if not exists cover_h integer;
+alter table public.books add column if not exists cover_fail_at timestamptz;  -- última vez que a cópia não deu certo
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('covers', 'covers', true, 2097152, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update
+  set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "covers_own_select" on storage.objects;
+create policy "covers_own_select" on storage.objects for select to authenticated
+  using (bucket_id = 'covers' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "covers_own_insert" on storage.objects;
+create policy "covers_own_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'covers' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "covers_own_update" on storage.objects;
+create policy "covers_own_update" on storage.objects for update to authenticated
+  using (bucket_id = 'covers' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "covers_own_delete" on storage.objects;
+create policy "covers_own_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'covers' and (storage.foldername(name))[1] = auth.uid()::text);

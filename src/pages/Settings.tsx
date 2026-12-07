@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
@@ -223,6 +223,9 @@ function DataSection() {
           </span>
         </span>
       </button>
+      <Link to="/completar" className="flex h-12 items-center gap-3 rounded-full bg-surface2 px-4 font-semibold">
+        <Icon name="case" /> Completar a estante: páginas, datas e capas
+      </Link>
       <button type="button" onClick={exportCsv} disabled={!books.length} className="flex h-12 items-center gap-3 rounded-full bg-surface2 px-4 font-semibold disabled:opacity-40">
         <Icon name="download" /> Exportar planilha (CSV)
       </button>

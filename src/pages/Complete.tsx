@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
+import { CoverPicker } from '../components/CoverPicker'
+import { SMALL_COVER, isStored, isThumbnailHost } from '../lib/coverStore'
 import { BackHeader, Fleuron, SectionHead } from '../components/ui'
 import { today } from '../lib/dates'
 import { STATUS_LABEL, type Book, type Status } from '../lib/types'
@@ -72,6 +74,42 @@ function EndRow({ book }: { book: Book }) {
   )
 }
 
+/** Why a cover needs a better picture, or null when it is fine. */
+function coverIssue(b: Book): { why: string; strong: boolean } | null {
+  if (!b.cover_url) return { why: 'Sem capa', strong: false }
+  if (isThumbnailHost(b.cover_url) || isThumbnailHost(b.cover_original)) return { why: `Pequena${b.cover_w ? ` · ${b.cover_w} px` : ''} (Google Imagens)`, strong: true }
+  if (b.cover_w && b.cover_w < SMALL_COVER) return { why: `Pequena · ${b.cover_w} px`, strong: true }
+  if (b.cover_fail_at && !isStored(b.cover_url)) return { why: 'A imagem não pôde ser copiada (pode ter saído do ar)', strong: true }
+  return null
+}
+
+function CoverRow({ book, why, strong }: { book: Book; why: string; strong: boolean }) {
+  const { updateBook } = useData()
+  const toast = useToast()
+  const [open, setOpen] = useState(false)
+  return (
+    <li className="flex items-center gap-3 border-b border-line py-3">
+      <Link to={`/livro/${book.id}`} className="flex-none" aria-label={book.title}>
+        <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={44} />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-serif text-[16px] leading-tight">{book.title}</p>
+        <p className={`truncate text-xs ${strong ? 'text-seal' : 'text-muted'}`}>{why}</p>
+      </div>
+      <button type="button" onClick={() => setOpen(true)} className="h-10 flex-none rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent">Trocar</button>
+      <CoverPicker
+        book={book}
+        open={open}
+        onClose={() => setOpen(false)}
+        onPick={async (c) => {
+          const saved = await updateBook(book.id, { cover_url: c.url, cover_w: c.kept ? c.w ?? null : null, cover_h: c.kept ? c.h ?? null : null, cover_original: c.kept ? null : book.cover_original ?? null, cover_fail_at: null })
+          if (saved) toast(`Capa de ${book.title} trocada`)
+        }}
+      />
+    </li>
+  )
+}
+
 /** Fill in the gaps that keep the year's numbers from adding up: page counts and end dates. */
 export function Complete() {
   const { books, enrichBooks } = useData()
@@ -96,13 +134,17 @@ export function Complete() {
     }
   }
 
-  const done = !noPages.length && !noEnd.length
+  const covers = books
+    .map((b) => ({ b, issue: coverIssue(b) }))
+    .filter((x): x is { b: Book; issue: { why: string; strong: boolean } } => !!x.issue)
+    .sort((x, y) => Number(y.issue.strong) - Number(x.issue.strong) || x.b.title.localeCompare(y.b.title))
+  const done = !noPages.length && !noEnd.length && !covers.length
 
   return (
     <>
       <BackHeader title="Completar a estante" />
       <p className="font-serif text-[16px] italic leading-normal text-muted">
-        Livros sem número de páginas ou sem data de término ficam de fora das contas do ano. Preencha aqui, sem abrir um por um.
+        Livros sem número de páginas ou sem data de término ficam de fora das contas do ano, e capas ruins enfeiam a estante. Arrume aqui, sem abrir um por um.
       </p>
 
       {done && (
@@ -143,6 +185,15 @@ export function Complete() {
           <SectionHead title="Lidos sem data de término" size={20} action={<span className="text-[13px] text-muted">{noEnd.length}</span>} />
           <ul>
             {noEnd.map((b) => <EndRow key={b.id} book={b} />)}
+          </ul>
+        </section>
+      )}
+      {covers.length > 0 && (
+        <section className="mt-9">
+          <SectionHead title="Capas para melhorar" size={20} action={<span className="text-[13px] text-muted">{covers.length}</span>} />
+          <p className="-mt-1 mb-1 text-[13px] text-muted">Capas pequenas, que não carregam ou que faltam. Toque em Trocar para escolher outra ou fotografar a sua edição.</p>
+          <ul>
+            {covers.map(({ b, issue }) => <CoverRow key={b.id} book={b} why={issue.why} strong={issue.strong} />)}
           </ul>
         </section>
       )}

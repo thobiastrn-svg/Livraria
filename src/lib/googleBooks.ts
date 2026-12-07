@@ -341,3 +341,33 @@ export async function findBestMatch(title: string, authors: string | null): Prom
   if (hit && !hit.synopsis) hit.synopsis = await olSynopsis(hit)
   return hit
 }
+
+export interface CoverOption {
+  url: string
+  source: 'Google Books' | 'Open Library'
+  /** The edition: publisher and year, or the language when it is not Portuguese. */
+  note: string
+}
+
+/** Every cover the sources have for this book, across editions, Brazilian ones first. */
+export async function coverCandidates(book: { title: string; authors?: string | null; isbn?: string | null }): Promise<CoverOption[]> {
+  const author = (book.authors ?? '').split(',')[0].trim()
+  const surname = author.split(/\s+/).pop() ?? ''
+  const isbn = (book.isbn ?? '').replace(/[^0-9Xx]/g, '')
+  const fits = (r: FoundBook) => titleMatches(r.title, book.title) && authorMatches(r.authors, author)
+  const note = (r: FoundBook) => [r.publisher, r.published_year].filter(Boolean).join(', ')
+  const jobs: Promise<CoverOption[]>[] = []
+  const google = (q: string, lang?: string) => googleSearch(q, undefined, lang)
+    .then((rs) => rs.filter((r) => r.cover_url && (q.startsWith('isbn:') || fits(r))).map((r) => ({ url: r.cover_url, source: 'Google Books' as const, note: note(r) })))
+  if (isbn.length >= 10) jobs.push(google(`isbn:${isbn}`))
+  if (book.title.trim()) {
+    jobs.push(google(`intitle:${book.title}${surname ? ` inauthor:${surname}` : ''}`, 'pt'))
+    jobs.push(google(`intitle:${book.title}${surname ? ` inauthor:${surname}` : ''}`))
+    jobs.push(olSearch(author ? { title: book.title, author } : { title: book.title })
+      .then((rs) => rs.filter((r) => r.cover_url && fits(r)).map((r) => ({ url: r.cover_url, source: 'Open Library' as const, note: note(r) }))))
+  }
+  const found = (await Promise.allSettled(jobs)).flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  if (isbn.length >= 10) found.unshift({ url: `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`, source: 'Open Library', note: 'mesmo ISBN' })
+  const seen = new Set<string>()
+  return found.filter((o) => !seen.has(o.url) && seen.add(o.url)).slice(0, 15)
+}

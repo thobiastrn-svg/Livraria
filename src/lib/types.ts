@@ -28,6 +28,13 @@ export interface Book {
   colophon: string | null
   /** On a copy that came from a loan between accounts: which loan it came from. */
   loan_id?: string | null
+  /** Where the cover came from, before the app kept its own copy. */
+  cover_original?: string | null
+  /** Size of the kept cover, without borders (to spot small ones). */
+  cover_w?: number | null
+  cover_h?: number | null
+  /** Last time keeping a copy of the cover failed. */
+  cover_fail_at?: string | null
   created_at: string
   updated_at: string
 }

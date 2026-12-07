@@ -5,6 +5,7 @@ import { today } from '../lib/dates'
 import { RateLimitError, findBestMatch, findByIsbn } from '../lib/googleBooks'
 import { celebrate } from '../lib/celebrate'
 import { cleanCoverUrl } from '../lib/covers'
+import { isStored, keepCopy } from '../lib/coverStore'
 import { bookColors } from '../lib/color'
 import type { Book, BookInput, BookShelf, Goal, Loan, LoanInvite, LoanProgress, Note, NoteKind, Profile, ReadingDay, ReadingLog, Shelf, Status } from '../lib/types'
 import { useAuth } from './AuthContext'
@@ -193,6 +194,52 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const replaceBook = (b: Book) => setBooks((prev) => prev.map((x) => (x.id === b.id ? b : x)))
 
+  // The app keeps its own copy of each cover (trimmed, at most 600 × 900): it never breaks and has no white bands.
+  const copying = useRef(new Set<string>())
+  const keepCover = useCallback(async (b: Book) => {
+    const src = b.cover_url
+    if (!userId || !src || isStored(src) || copying.current.has(b.id)) return
+    copying.current.add(b.id)
+    try {
+      const kept = await keepCopy(userId, src)
+      // only if the cover was not changed meanwhile
+      const { data, error } = await db().from('books')
+        .update({ cover_url: kept.url, cover_original: src, cover_w: kept.w, cover_h: kept.h, cover_fail_at: null })
+        .eq('id', b.id).eq('cover_url', src).select().maybeSingle()
+      if (error) throw error
+      if (data) replaceBook(data as Book)
+    } catch (e) {
+      console.warn('Cópia da capa não deu certo', b.title, e)
+      const at = new Date().toISOString()
+      const { data } = await db().from('books').update({ cover_fail_at: at }).eq('id', b.id).eq('cover_url', src).select().maybeSingle()
+      if (data) replaceBook(data as Book)
+    } finally {
+      copying.current.delete(b.id)
+    }
+  }, [userId])
+
+  // The covers kept so far only by their address are copied little by little, a few each time the app opens
+  const booksRef = useRef<Book[]>([])
+  booksRef.current = books
+  const copiedThisSession = useRef(false)
+  useEffect(() => {
+    if (!userId || loading || copiedThisSession.current) return
+    let alive = true
+    const week = 7 * 86400000
+    const timer = setTimeout(async () => {
+      if (copiedThisSession.current) return
+      copiedThisSession.current = true
+      const todo = booksRef.current.filter((b) => b.cover_url && !isStored(b.cover_url) && (!b.cover_fail_at || Date.now() - new Date(b.cover_fail_at).getTime() > week)).slice(0, 12)
+      for (const b of todo) {
+        if (!alive || !navigator.onLine) break
+        if (document.visibilityState !== 'visible') await new Promise((r) => setTimeout(r, 3000))
+        await keepCover(b)
+        await new Promise((r) => setTimeout(r, 800))
+      }
+    }, 4000)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [userId, loading, keepCover])
+
   const fillSpineColor = useCallback(async (b: Book) => {
     if (!b.cover_url) return
     const color = await extractSpineColor(b.cover_url)
@@ -225,9 +272,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (done === target) celebrate({ kind: 'goal', done, goal: target, year })
       }
     }
-    if ('cover_url' in patch && b.cover_url && b.cover_url !== before?.cover_url) void fillSpineColor(b)
+    if ('cover_url' in patch && b.cover_url && b.cover_url !== before?.cover_url) { void fillSpineColor(b); void keepCover(b) }
     return b
-  }, [books, goals, fail, fillSpineColor])
+  }, [books, goals, fail, fillSpineColor, keepCover])
 
   // the database explains itself in Portuguese (create_loan, accept_loan, ...); other errors get a plain message
   const rpcFail = useCallback((e: { message?: string; code?: string } | null, what: string) => {
@@ -302,6 +349,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const b = data as Book
       setBooks((prev) => [b, ...prev])
       void fillSpineColor(b)
+      void keepCover(b)
       return b
     },
 
@@ -491,7 +539,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       return updated
     },
-  }), [loading, loadError, books, notes, shelves, links, goals, days, logs, loans, progress, profile, reload, updateBook, fail, rpcFail, fillSpineColor, recordDay, toast, userId])
+  }), [loading, loadError, books, notes, shelves, links, goals, days, logs, loans, progress, profile, reload, updateBook, fail, rpcFail, fillSpineColor, keepCover, recordDay, toast, userId])
 
   return <DataContext.Provider value={api}>{children}</DataContext.Provider>
 }
