@@ -57,10 +57,14 @@ alter table public.books add column if not exists colophon text;
 alter table public.books add column if not exists series_name text;
 alter table public.books add column if not exists series_number numeric(6,2);
 alter table public.books add column if not exists series_total integer;
+-- Versão 2.0: lista de compras (status quero_comprar; ver o fim do script)
+alter table public.books add column if not exists wish_price numeric(10,2);
+alter table public.books add column if not exists wish_store text;
+alter table public.books add column if not exists wish_price_at date;
 
 alter table public.books drop constraint if exists books_status_check;
 alter table public.books add constraint books_status_check
-  check (status in ('quero_ler', 'lendo', 'lido', 'abandonado'));
+  check (status in ('quero_comprar', 'quero_ler', 'lendo', 'lido', 'abandonado'));
 
 alter table public.books drop constraint if exists books_format_check;
 alter table public.books add constraint books_format_check
@@ -870,3 +874,87 @@ update public.books c
    and l.status in ('ativo', 'devolvendo', 'devolvido')
    and nullif(o.series_name, '') is not null
    and (nullif(c.series_name, '') is null or c.series_number is null or c.series_total is null);
+
+-- =====================================================================
+-- Versão 2.0: Quero comprar e lembrete de leitura
+--
+-- Quero comprar: livros que você ainda não tem. O status quero_comprar
+-- entra na regra de status dos livros (seção de Livros, no começo do
+-- script), com três colunas opcionais: o preço que você viu (wish_price),
+-- quando viu (wish_price_at) e onde comprar (wish_store). Ao tocar em
+-- "Comprei", o livro passa para quero_ler e a loja vai para "Onde comprei".
+--
+-- Lembrete de leitura: um aviso por dia no celular, no horário e nos
+-- dias que você escolhe em Ajustes. O perfil guarda as escolhas; cada
+-- aparelho que aceitou receber avisos fica em push_subscriptions. A cada
+-- 5 minutos o banco chama a função reading-reminder
+-- (supabase/functions/reading-reminder/index.ts), que manda o aviso para
+-- quem está no horário. A senha que o banco usa para chamar a função fica
+-- guardada no cofre do Supabase (Vault) com o nome reminder_cron_secret,
+-- criada à parte e nunca escrita neste script.
+-- =====================================================================
+alter table public.books drop constraint if exists books_wish_price_check;
+alter table public.books add constraint books_wish_price_check check (wish_price is null or wish_price >= 0);
+
+alter table public.profiles add column if not exists reminder_on boolean not null default false;
+alter table public.profiles add column if not exists reminder_time time not null default '21:30';
+alter table public.profiles add column if not exists reminder_days smallint[] not null default '{0,1,2,3,4,5,6}';  -- 0 = domingo
+alter table public.profiles add column if not exists reminder_skip_read boolean not null default true;
+alter table public.profiles add column if not exists reminder_tz text not null default 'America/Sao_Paulo';
+alter table public.profiles add column if not exists reminder_last date;  -- último dia (no fuso da pessoa) em que o aviso saiu
+
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "push_own_select" on public.push_subscriptions;
+create policy "push_own_select" on public.push_subscriptions for select to authenticated using (user_id = auth.uid());
+drop policy if exists "push_own_delete" on public.push_subscriptions;
+create policy "push_own_delete" on public.push_subscriptions for delete to authenticated using (user_id = auth.uid());
+grant select, delete on public.push_subscriptions to authenticated;
+
+-- Guarda o aparelho atual para receber avisos. Se outra conta já usou este
+-- mesmo aparelho, ele passa a avisar só a conta que está entrando agora.
+create or replace function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then raise exception 'Entre na sua conta.'; end if;
+  if p_endpoint is null or p_endpoint !~ '^https://' or length(p_endpoint) > 2000 then raise exception 'Endereço de aviso inválido.'; end if;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+  values (auth.uid(), p_endpoint, p_p256dh, p_auth)
+  on conflict (endpoint) do update set user_id = auth.uid(), p256dh = excluded.p256dh, auth = excluded.auth, created_at = now();
+end;
+$$;
+revoke all on function public.save_push_subscription(text, text, text) from public, anon;
+grant execute on function public.save_push_subscription(text, text, text) to authenticated;
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
+select cron.schedule(
+  'lembrete-de-leitura',
+  '*/5 * * * *',
+  $job$
+  select net.http_post(
+    url := 'https://wkjpaliuesmvrojjyywm.supabase.co/functions/v1/reading-reminder',
+    headers := jsonb_build_object(
+      'content-type', 'application/json',
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'reminder_cron_secret')
+    ),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 25000
+  );
+  $job$
+);
+

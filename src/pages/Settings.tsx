@@ -9,6 +9,7 @@ import { booksToCsv, csvToBooks, downloadText } from '../lib/csv'
 import { today } from '../lib/dates'
 import { applyTheme, applyVivos, getThemeMode, getVivos, type ThemeMode, type Vivos } from '../lib/theme'
 import type { Book } from '../lib/types'
+import { enablePush, hasPush, needsInstall, pushSupported, testPush } from '../lib/push'
 
 /** How friends see you when you lend them a book, and whether they can find you by e-mail. */
 function ProfileSection() {
@@ -48,6 +49,94 @@ function FindableSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) 
         <span className={`absolute top-1 h-5 w-5 rounded-full bg-bg shadow transition-[left] ${on ? 'left-6' : 'left-1'}`} />
       </span>
     </button>
+  )
+}
+
+const WEEK = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
+const WEEK_NAME = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
+
+/** The daily reading reminder: a notice on the phone at the time and on the days the reader picks. */
+function ReminderSection() {
+  const { profile, saveProfile } = useData()
+  const toast = useToast()
+  const on = profile?.reminder_on ?? false
+  const time = (profile?.reminder_time ?? '21:30').slice(0, 5)
+  const days = profile?.reminder_days ?? [0, 1, 2, 3, 4, 5, 6]
+  const skip = profile?.reminder_skip_read ?? true
+  const [busy, setBusy] = useState(false)
+  const [device, setDevice] = useState<boolean | null>(null)
+  useEffect(() => { void hasPush().then(setDevice) }, [on])
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'
+
+  const turnOn = async () => {
+    setBusy(true)
+    const r = await enablePush()
+    setBusy(false)
+    if (r === 'install') return toast('No iPhone, instale o app primeiro: toque em Compartilhar e depois em “Adicionar à Tela de Início”. Abra pelo ícone e ligue aqui.')
+    if (r === 'unsupported') return toast('Este navegador não recebe avisos. Instale o app na tela inicial e tente por ele.')
+    if (r === 'denied') return toast('Os avisos estão bloqueados para o app. Libere nas configurações de notificações do celular.')
+    if (r === 'error') return toast('Não deu para ligar os avisos agora. Tente de novo.')
+    if (await saveProfile({ reminder_on: true, reminder_tz: tz })) { setDevice(true); toast(`Lembrete ligado: ${time}`) }
+  }
+  const save = async (patch: Parameters<typeof saveProfile>[0]) => { await saveProfile({ ...patch, reminder_tz: tz }) }
+  const toggleDay = (d: number) => {
+    const next = days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort()
+    if (!next.length) return toast('Escolha pelo menos um dia.')
+    void save({ reminder_days: next })
+  }
+  const test = async () => {
+    setBusy(true)
+    const n = await testPush()
+    setBusy(false)
+    toast(n == null ? 'O aviso de teste não saiu. Tente de novo em instantes.' : n ? 'Aviso enviado. Ele chega em alguns segundos.' : 'Nenhum aparelho registrado. Desligue e ligue o lembrete de novo.')
+  }
+
+  return (
+    <>
+      <button type="button" role="switch" aria-checked={on} disabled={busy} onClick={() => (on ? void saveProfile({ reminder_on: false }).then((ok) => ok && toast('Lembrete desligado')) : void turnOn())} className="flex w-full items-center gap-3 rounded-lg border border-line bg-surface p-3 text-left">
+        <span className="min-w-0 flex-1">
+          <b className="block text-[14.5px]">Me lembrar de ler</b>
+          <span className="text-[13px] text-muted">Um aviso por dia no celular, no horário que você escolher.</span>
+        </span>
+        <span className={`relative h-7 w-12 flex-none rounded-full transition-colors ${on ? 'bg-accent' : 'bg-line-strong'}`}>
+          <span className={`absolute top-1 h-5 w-5 rounded-full bg-bg shadow transition-[left] ${on ? 'left-6' : 'left-1'}`} />
+        </span>
+      </button>
+      {on && (
+        <>
+          <label className="mt-2.5 flex items-center justify-between rounded-lg bg-surface p-3">
+            <span className="text-[13px] text-muted">Horário</span>
+            <input type="time" value={time} onChange={(e) => e.target.value && void save({ reminder_time: e.target.value })} className="field w-[150px] text-center font-serif text-[19px]" aria-label="Horário do lembrete" />
+          </label>
+          <div className="mt-2.5 flex gap-1.5" role="group" aria-label="Dias do lembrete">
+            {WEEK.map((w, d) => (
+              <button key={d} type="button" aria-pressed={days.includes(d)} aria-label={WEEK_NAME[d]} onClick={() => toggleDay(d)} className={`h-9 flex-1 rounded-full border text-[13px] font-semibold ${days.includes(d) ? 'border-accent bg-accent text-on-accent' : 'border-line-strong text-muted'}`}>{w}</button>
+            ))}
+          </div>
+          <button type="button" role="switch" aria-checked={skip} onClick={() => void save({ reminder_skip_read: !skip })} className="mt-2.5 flex w-full items-center gap-3 rounded-lg border border-line bg-surface p-3 text-left">
+            <span className="min-w-0 flex-1">
+              <b className="block text-[14.5px]">Não avisar se já li hoje</b>
+              <span className="text-[13px] text-muted">Se você marcou página no dia, o aviso não vem.</span>
+            </span>
+            <span className={`relative h-7 w-12 flex-none rounded-full transition-colors ${skip ? 'bg-accent' : 'bg-line-strong'}`}>
+              <span className={`absolute top-1 h-5 w-5 rounded-full bg-bg shadow transition-[left] ${skip ? 'left-6' : 'left-1'}`} />
+            </span>
+          </button>
+          {device === false ? (
+            <button type="button" disabled={busy} onClick={() => void turnOn()} className="mt-2.5 flex h-11 w-full items-center justify-center rounded-full border border-accent text-sm font-semibold text-accent">Receber os avisos também neste aparelho</button>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => void test()} className="mt-2.5 flex h-11 w-full items-center justify-center rounded-full border border-line-strong text-sm font-semibold">Enviar um aviso de teste</button>
+          )}
+        </>
+      )}
+      <p className="mt-2 text-xs text-muted">
+        {needsInstall()
+          ? 'No iPhone, o lembrete só funciona com o app instalado na tela inicial (iOS 16.4 ou mais novo).'
+          : !pushSupported()
+            ? 'Este navegador não recebe avisos. Instale o app na tela inicial e ligue por ele.'
+            : 'Funciona com o app instalado na tela inicial. Na primeira vez, o celular pede permissão para mostrar avisos.'}
+      </p>
+    </>
   )
 }
 
@@ -271,6 +360,11 @@ export function Settings() {
             : 'Nada se mexe.'}
           {' '}Com “reduzir movimento” ligado no celular, tudo fica parado.
         </p>
+      </section>
+
+      <section className="mt-7">
+        <SectionHead title="Lembrete de leitura" />
+        <ReminderSection />
       </section>
 
       <section ref={goalRef} className="mt-7 scroll-mt-4">

@@ -8,7 +8,7 @@ import { Chip, Empty, PageTitle, ProgressBar, SearchField, Segmented, Skeleton, 
 import { flip, measure, motionLevel, rememberCover, type Rects } from '../lib/motion'
 import { bookColors, hue, isLight } from '../lib/color'
 import { pct, surname } from '../lib/stats'
-import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, type Book, type Format, type Status } from '../lib/types'
+import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, money, owned, type Book, type Format, type Status } from '../lib/types'
 import { usePref } from '../lib/usePref'
 import { agoLabel, progressLabel } from '../lib/loans'
 import { arrange, numLabel, seriesOf, type Slot, type SlotSeries } from '../lib/series'
@@ -217,7 +217,7 @@ export function Shelf() {
     <>
       <PageTitle
         title="A estante"
-        subtitle={`${books.length} ${books.length === 1 ? 'volume' : 'volumes'}${loans.length ? ` · ${loans.length} ${loans.length === 1 ? 'emprestado' : 'emprestados'}` : ''}`}
+        subtitle={`${books.filter(owned).length} ${books.filter(owned).length === 1 ? 'volume' : 'volumes'}${books.some((b) => !owned(b)) ? ` · ${books.filter((b) => !owned(b)).length} para comprar` : ''}${loans.length ? ` · ${loans.length} ${loans.length === 1 ? 'emprestado' : 'emprestados'}` : ''}`}
         right={
           <div className="flex gap-0.5 rounded-full border border-line p-[3px]">
             {viewIcons.map(([v, icon, label]) => (
@@ -354,7 +354,7 @@ export function Shelf() {
             <section key={name}>
               <div className="mb-2 mt-[18px] flex items-baseline justify-between">
                 <h2 className="font-serif text-[19px] italic text-wood-ink">{name}</h2>
-                <span className="text-[13px] text-muted">{count} {count === 1 ? 'livro' : 'livros'}</span>
+                <span className="text-[13px] text-muted">{count} {count === 1 ? 'livro' : 'livros'}{wishTotal(name, slots)}</span>
               </div>
               <div className={`case ${mode === 'spine' ? 'case-spines' : 'case-covers'}`}>
                 {slots.map((x) => x.kind === 'gap' ? (
@@ -363,7 +363,7 @@ export function Shelf() {
                   <SpineSlot key={x.book.id} flipId={x.other ? `${name}~${x.book.id}` : x.book.id} book={x.book} series={x.series} other={x.other} lifted={lifted === x.book.id} onTap={(e) => tap(x.book, e)} />
                 ) : (
                   <button key={x.book.id} data-flip={x.other ? `${name}~${x.book.id}` : x.book.id} type="button" onClick={(e) => tap(x.book, e)} aria-label={`${x.book.title}${x.other ? `, ${STATUS_LABEL[x.other]}` : ''}`} className={`case-slot ${lifted === x.book.id ? 'lifted' : ''}`}>
-                    {x.other ? <SketchCover book={x.book} status={x.other} /> : <Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} />}
+                    {x.other ? <SketchCover book={x.book} status={x.other} /> : x.book.status === 'quero_comprar' ? <span className="wish-cover"><Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} /></span> : <Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} />}
                     {x.series && x.book.series_number != null && <i className="vol-num cover-num">{numLabel(x.book.series_number)}</i>}
                     {x.series && <SeriesCord s={x.series} />}
                   </button>
@@ -432,7 +432,7 @@ function SpineSlot({ book, lifted, onTap, series, other, flipId }: { flipId?: st
     <button type="button" data-flip={flipId ?? book.id} onClick={onTap} aria-label={`${book.title}, ${book.authors ?? ''}${other ? `, ${STATUS_LABEL[other]}` : ''}`} className={`case-slot ${lifted ? 'lifted' : ''}`} style={style}>
       {book.status === 'lendo' && !other && <i className="ribbon" style={{ bottom: height - 16 }} />}
       {book.loaned_to && !other && <i className="spine-tag" style={{ top: `calc(var(--rh) - ${height - 4}px)` }} aria-hidden="true" />}
-      <span className={`book-spine ${isLight(c1) ? 'light' : ''} ${other ? `sketch st-${other}` : ''}`} style={{ height }}>
+      <span className={`book-spine ${isLight(c1) ? 'light' : ''} ${other ? `sketch st-${other}` : book.status === 'quero_comprar' ? 'wish' : ''}`} style={{ height }}>
         <b>{book.title}</b>
         {other && <em className="sketch-word">{STATUS_LABEL[other].toLowerCase()}</em>}
         {series && book.series_number != null && <i className="vol-num">{numLabel(book.series_number)}</i>}
@@ -440,6 +440,13 @@ function SpineSlot({ book, lifted, onTap, series, other, flipId }: { flipId?: st
       {series && <SeriesCord s={series} />}
     </button>
   )
+}
+
+/** On the Quero comprar shelf: the sum of the prices you noted. */
+function wishTotal(name: string, slots: Slot[]) {
+  if (name !== STATUS_LABEL.quero_comprar) return ''
+  const prices = slots.flatMap((x) => (x.kind === 'book' && !x.other && x.book.wish_price != null ? [x.book.wish_price] : []))
+  return prices.length ? ` · ${money(prices.reduce((a, b) => a + b, 0))}` : ''
 }
 
 /** A volume of the series that lives on another shelf: drawn in ink on hatched paper, its status written at the foot. */
@@ -471,6 +478,6 @@ function GapSlot({ n, series, spine, onTap }: { n: number; series: SlotSeries; s
 }
 
 export function StatusPill({ status }: { status: Status }) {
-  const look = status === 'lendo' ? 'bg-seal-soft text-seal' : status === 'lido' ? 'bg-accent-soft text-accent' : 'bg-surface2 text-ink'
+  const look = status === 'lendo' ? 'bg-seal-soft text-seal' : status === 'lido' ? 'bg-accent-soft text-accent' : status === 'quero_comprar' ? 'border border-dashed border-amber text-amber' : 'bg-surface2 text-ink'
   return <span className={`rounded-full px-2 py-px text-xs font-semibold ${look}`}>{STATUS_LABEL[status]}</span>
 }

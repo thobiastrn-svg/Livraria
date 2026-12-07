@@ -1,4 +1,4 @@
-export type Status = 'quero_ler' | 'lendo' | 'lido' | 'abandonado'
+export type Status = 'quero_comprar' | 'quero_ler' | 'lendo' | 'lido' | 'abandonado'
 export type Format = 'fisico' | 'ebook' | 'audiolivro'
 export type NoteKind = 'nota' | 'citacao'
 
@@ -39,6 +39,10 @@ export interface Book {
   series_name?: string | null
   series_number?: number | null
   series_total?: number | null
+  /** A book still to buy: the price you saw, when, and where to buy it. */
+  wish_price?: number | null
+  wish_price_at?: string | null
+  wish_store?: string | null
   created_at: string
   updated_at: string
 }
@@ -85,6 +89,12 @@ export interface Profile {
   id: string
   display_name: string | null
   findable: boolean
+  /** The daily reading reminder: on, at what time (HH:MM:SS), on which weekdays (0 = Sunday), and in which time zone. */
+  reminder_on?: boolean
+  reminder_time?: string
+  reminder_days?: number[]
+  reminder_skip_read?: boolean
+  reminder_tz?: string
 }
 
 export interface LoanInvite {
@@ -151,11 +161,17 @@ export interface ReadingLog {
 export const STATUS_LABEL: Record<Status, string> = {
   lendo: 'Lendo',
   quero_ler: 'Quero ler',
+  quero_comprar: 'Quero comprar',
   lido: 'Lido',
   abandonado: 'Abandonado',
 }
 
-export const STATUS_ORDER: Status[] = ['lendo', 'quero_ler', 'lido', 'abandonado']
+export const STATUS_ORDER: Status[] = ['lendo', 'quero_ler', 'quero_comprar', 'lido', 'abandonado']
+
+/** Books you have in hand: everything but the ones still to buy. */
+export const owned = (b: { status: Status }) => b.status !== 'quero_comprar'
+
+export const money = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 export const FORMAT_LABEL: Record<Format, string> = {
   fisico: 'Físico',

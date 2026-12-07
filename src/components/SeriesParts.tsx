@@ -120,7 +120,7 @@ export function NextVolumeSheet({ book, series, onClose }: { book: Book; series:
         {next?.book ? (
           <>
             <div className="mx-auto mt-2 w-fit"><Cover title={next.book.title} authors={next.book.authors} url={next.book.cover_url} spine={next.book.spine_color} width={84} /></div>
-            <p className="mt-3 text-[14.5px] text-muted">O próximo é <b className="font-serif text-[16px] font-normal text-ink">{next.book.title}</b>{next.book.status === 'quero_ler' ? ', e ele já está na sua estante.' : `, ${STATUS_LABEL[next.book.status].toLowerCase()}.`}</p>
+            <p className="mt-3 text-[14.5px] text-muted">O próximo é <b className="font-serif text-[16px] font-normal text-ink">{next.book.title}</b>{next.book.status === 'quero_ler' ? ', e ele já está na sua estante.' : next.book.status === 'quero_comprar' ? ', e ele está na sua lista de compras.' : `, ${STATUS_LABEL[next.book.status].toLowerCase()}.`}</p>
           </>
         ) : next ? (
           <p className="mt-2 text-[14.5px] text-muted">O próximo é o <b className="text-ink">livro {numLabel(next.missing!)}</b>. Ele não está na sua estante.</p>

@@ -9,7 +9,7 @@ import { BackHeader, Fleuron, SectionHead } from '../components/ui'
 import { today } from '../lib/dates'
 import { STATUS_LABEL, type Book, type Status } from '../lib/types'
 
-const RANK: Record<Status, number> = { lido: 0, lendo: 1, abandonado: 2, quero_ler: 3 }
+const RANK: Record<Status, number> = { lido: 0, lendo: 1, abandonado: 2, quero_ler: 3, quero_comprar: 4 }
 
 function Row({ book, children }: { book: Book; children: ReactNode }) {
   return (

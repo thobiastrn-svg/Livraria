@@ -14,12 +14,14 @@ const PILL: Record<Book['status'], string> = {
   lido: 'bg-accent-soft text-accent',
   lendo: 'bg-seal-soft text-seal',
   quero_ler: 'bg-surface2 text-wood-ink',
+  quero_comprar: 'bg-amber-soft text-amber',
   abandonado: 'bg-surface2 text-muted',
 }
 const DOT: Record<Book['status'], string> = {
   lido: 'border-accent bg-accent text-on-accent',
   lendo: 'border-seal bg-seal text-white',
   quero_ler: 'border-line-strong bg-bg text-muted',
+  quero_comprar: 'border-dashed border-amber bg-bg text-amber',
   abandonado: 'border-line-strong bg-bg text-muted',
 }
 const monthYear = (d: string) => fmtDate(d).replace(/^\d+ /, '')

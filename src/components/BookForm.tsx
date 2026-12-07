@@ -63,6 +63,9 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, 
 
   const set = <K extends keyof BookInput>(k: K, v: BookInput[K]) => setB((prev) => ({ ...prev, [k]: v }))
   const num = (v: string) => (v === '' ? null : Math.max(0, parseInt(v, 10) || 0))
+  const [priceText, setPriceText] = useState(initial.wish_price != null ? String(initial.wish_price).replace('.', ',') : '')
+  const wish = b.status === 'quero_comprar'
+  const notYet = b.status === 'quero_ler' || wish
 
   const pickStatus = (s: BookInput['status']) => {
     setB((prev) => {
@@ -83,6 +86,8 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, 
     if (b.start_date && b.end_date && b.end_date < b.start_date) return setError('A data de término está antes da data de início.')
     if (b.pages && b.current_page > b.pages) return setError('A página atual passa do total de páginas.')
     if (b.series_name?.trim() && numText.trim() && parseNum(numText) == null) return setError('O número na série deve ser como 1, 2 ou 0,5.')
+    const price = priceText.trim() ? Number(priceText.replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) : null
+    if (price != null && (!Number.isFinite(price) || price < 0 || price > 99999)) return setError('O preço deve ser como 59,90.')
     setSaving(true)
     try {
       // a book joining a series takes the series' number of volumes
@@ -94,6 +99,9 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, 
         series_number: sname ? parseNum(numText) : null,
         series_total: sname ? b.series_total ?? s?.total ?? null : null,
         categories: cats.split(',').map((c) => c.trim()).filter(Boolean),
+        wish_price: price,
+        wish_price_at: price == null ? null : price === initial.wish_price ? initial.wish_price_at ?? today() : today(),
+        wish_store: b.wish_store?.trim() || null,
       }, shelfIds)
     } finally {
       setSaving(false)
@@ -163,6 +171,17 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, 
         {STATUS_ORDER.map((s) => <Chip key={s} on={b.status === s} onClick={() => pickStatus(s)}>{STATUS_LABEL[s]}</Chip>)}
       </div>
 
+      {wish && (
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <Field label="Preço que você viu (opcional)">
+            <input className="field" inputMode="decimal" value={priceText} onChange={(e) => setPriceText(e.target.value)} placeholder="R$ 59,90" aria-label="Preço que você viu" />
+          </Field>
+          <Field label="Onde comprar (opcional)">
+            <input className="field" value={b.wish_store ?? ''} onChange={(e) => set('wish_store', e.target.value)} placeholder="Loja, sebo ou site" aria-label="Onde comprar" />
+          </Field>
+        </div>
+      )}
+
       <p className="mt-4 text-[13px] font-medium text-muted">Formato</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {FORMATS.map((f) => <Chip key={f} on={b.format === f} onClick={() => set('format', f)}>{FORMAT_LABEL[f]}</Chip>)}
@@ -177,7 +196,7 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, 
             <input id="pagina-atual" className="field" type="number" inputMode="numeric" min={0} value={b.current_page || ''} onChange={(e) => set('current_page', num(e.target.value) ?? 0)} />
           </Field>
         ) : <div />}
-        {b.status !== 'quero_ler' && (
+        {!notYet && (
           <Field label="Início da leitura">
             <input className="field" type="date" value={b.start_date ?? ''} onChange={(e) => set('start_date', e.target.value || null)} />
           </Field>
@@ -189,7 +208,7 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, 
         )}
       </div>
 
-      {b.status !== 'quero_ler' && (
+      {!notYet && (
         <>
           <p className="mt-4 text-[13px] font-medium text-muted">Sua nota</p>
           <Stars value={b.rating} onChange={(v) => set('rating', v)} />
@@ -253,9 +272,11 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, 
           <Field label="Editora" wide>
             <input className="field bg-bg" value={b.publisher ?? ''} onChange={(e) => set('publisher', e.target.value)} />
           </Field>
-          <Field label="Onde comprei" wide>
-            <input className="field bg-bg" value={b.purchase_place ?? ''} onChange={(e) => set('purchase_place', e.target.value)} placeholder="Livraria, sebo, presente…" />
-          </Field>
+          {!wish && (
+            <Field label="Onde comprei" wide>
+              <input className="field bg-bg" value={b.purchase_place ?? ''} onChange={(e) => set('purchase_place', e.target.value)} placeholder="Livraria, sebo, presente…" />
+            </Field>
+          )}
           <Field label="Endereço da imagem da capa" wide>
             <input className="field bg-bg" inputMode="url" value={b.cover_url ?? ''} onChange={(e) => set('cover_url', e.target.value)} placeholder="https://…" />
           </Field>

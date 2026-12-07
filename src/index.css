@@ -240,7 +240,13 @@
 .vol-gap-cover .vol-gap-word { writing-mode: horizontal-tb; }
 .vol-gap i { font-style: normal; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; border: 1px dashed var(--wood-ink); }
 /* a volume of the series that lives on another shelf: drawn in ink on hatched paper */
-.st-lido { --sk: #1f5a3f; } .st-lendo { --sk: #9a2f28; } .st-quero_ler { --sk: #7a5a2e; } .st-abandonado { --sk: #5f5a52; }
+.st-lido { --sk: #1f5a3f; } .st-lendo { --sk: #9a2f28; } .st-quero_ler { --sk: #7a5a2e; } .st-abandonado { --sk: #5f5a52; } .st-quero_comprar { --sk: #8a6a2c; }
+/* Quero comprar: a book that has not arrived yet, drawn with a dashed outline on paper */
+.book-spine.wish { background: repeating-linear-gradient(135deg, #f6efe0 0 5px, #efe3c9 5px 6px) !important; color: #8a6a2c !important; border: 1.3px dashed #8a6a2c; border-bottom: 0; box-shadow: none !important; }
+.book-spine.wish b { font-style: italic; font-weight: 400; }
+.wish-cover { position: relative; display: block; }
+.wish-cover > * { filter: saturate(.5) sepia(.15); opacity: .8; }
+.wish-cover::after { content: ""; position: absolute; inset: -3px; border: 1.5px dashed #8a6a2c; border-radius: 5px; pointer-events: none; }
 :root[data-theme="dark"] .st-lido { --sk: #2f6f50; }
 .sketch { color: var(--sk) !important; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--sk) 22%, transparent) 0 1px, transparent 1px 5px), #f3ead8 !important;
   box-shadow: inset 0 0 0 1.3px var(--sk) !important; }

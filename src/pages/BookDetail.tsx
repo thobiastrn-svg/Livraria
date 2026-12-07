@@ -15,7 +15,8 @@ import { Empty, Fleuron, IconButton, SectionHead, Skeleton } from '../components
 import { flyCover, motionLevel } from '../lib/motion'
 import { borrowedLoanOf } from '../lib/loans'
 import { daysBetween, fmtDate, today } from '../lib/dates'
-import { FORMAT_LABEL, STATUS_LABEL } from '../lib/types'
+import { FORMAT_LABEL, STATUS_LABEL, money } from '../lib/types'
+import { useToast } from '../context/ToastContext'
 import type { Book, Note } from '../lib/types'
 
 /** Where the reader is in the story, named like the parts of a book. */
@@ -129,6 +130,42 @@ function ReadingProgress({ book, onClose }: { book: Book; onClose: () => void })
 
 type Tab = 'nota' | 'citacao' | 'diario' | 'info'
 
+/** A book still to buy: what it cost when you saw it, where to find it, and "Comprei" when it arrives. */
+function WishCard({ book }: { book: Book }) {
+  const { updateBook } = useData()
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const store = book.wish_store?.trim()
+  const link = store && /^https?:\/\//i.test(store) ? store : null
+  const arrive = async (reading: boolean) => {
+    setBusy(true)
+    const patch: Partial<Book> = { status: reading ? 'lendo' : 'quero_ler', purchase_place: book.purchase_place?.trim() || (link ? null : store) || null }
+    if (reading) patch.start_date = book.start_date ?? today()
+    const ok = await updateBook(book.id, patch)
+    setBusy(false)
+    if (ok) toast(reading ? 'Boa leitura!' : 'Chegou! Agora está na sua fila de leitura.')
+  }
+  return (
+    <section className="mt-[18px] rounded-[14px] border border-dashed border-amber bg-amber-soft/40 p-3.5" aria-label="Quero comprar">
+      {(book.wish_price != null || store) ? (
+        <dl className="grid gap-2.5">
+          {book.wish_price != null && (
+            <div><dt className="text-[13px] text-muted">Preço que você viu</dt><dd className="font-serif text-[20px]">{money(book.wish_price)}{book.wish_price_at && <small className="ml-1.5 font-sans text-xs text-muted">em {fmtDate(book.wish_price_at).replace(` ${new Date().getFullYear()}`, '')}</small>}</dd></div>
+          )}
+          {store && (
+            <div><dt className="text-[13px] text-muted">Onde comprar</dt><dd className="truncate text-[15px]">{link ? <a href={link} target="_blank" rel="noreferrer" className="text-accent underline">{new URL(link).hostname.replace(/^www\./, '')}</a> : store}</dd></div>
+          )}
+        </dl>
+      ) : (
+        <p className="font-serif text-[15px] italic text-muted">Um livro que ainda não chegou. Anote preço e loja em Editar, se quiser.</p>
+      )}
+      <button type="button" disabled={busy} onClick={() => void arrive(false)} className="mt-3.5 flex h-12 w-full items-center justify-center rounded-full bg-amber text-[15px] font-semibold text-white disabled:opacity-60">Comprei</button>
+      <p className="mt-1.5 text-center text-xs text-muted">O livro vai para Quero ler{store && !link ? ', e a loja fica em “Onde comprei”' : ''}.</p>
+      <button type="button" disabled={busy} onClick={() => void arrive(true)} className="mt-2 flex h-11 w-full items-center justify-center rounded-full border border-line-strong text-sm font-semibold">Já comecei a ler</button>
+    </section>
+  )
+}
+
 export function BookDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -177,7 +214,7 @@ export function BookDetail() {
   const statusSub =
     book.status === 'lendo' ? (book.start_date ? `desde ${short(book.start_date)}` : 'agora')
     : book.status === 'lido' ? (book.end_date ? `em ${short(book.end_date)}` : 'concluído')
-    : book.status === 'quero_ler' ? 'na fila' : 'pausado'
+    : book.status === 'quero_ler' ? 'na fila' : book.status === 'quero_comprar' ? 'ainda não chegou' : 'pausado'
 
   return (
     <>
@@ -219,6 +256,7 @@ export function BookDetail() {
       <BorrowedRibbon book={book} />
       <OwnerLoanCard book={book} />
 
+      {book.status === 'quero_comprar' && <WishCard book={book} />}
       <ReadingProgress book={book} onClose={() => setSheet('colophon')} />
 
       {series && <SeriesCard book={book} series={series} />}
@@ -294,9 +332,9 @@ export function BookDetail() {
               ['ISBN', book.isbn || '—'],
               ['Editora', [book.publisher, book.published_year].filter(Boolean).join(', ') || '—'],
               // a borrowed copy shows where its owner bought it (or who gave it to them)
-              [book.loan_id ? `Origem${lender ? ` (livro de ${lender})` : ''}` : 'Onde comprei', book.purchase_place || '—'],
+              book.status === 'quero_comprar' ? ['Onde comprar', book.wish_store || '—'] : [book.loan_id ? `Origem${lender ? ` (livro de ${lender})` : ''}` : 'Onde comprei', book.purchase_place || '—'],
               ['Adicionado em', fmtDate(book.created_at)],
-              ...(book.loan_id ? [] : [['Emprestado para', book.loaned_to ? `${book.loaned_to}${book.loaned_at ? ` desde ${fmtDate(book.loaned_at)}` : ''}` : 'Ninguém'] as [string, string]]),
+              ...(book.loan_id || book.status === 'quero_comprar' ? [] : [['Emprestado para', book.loaned_to ? `${book.loaned_to}${book.loaned_at ? ` desde ${fmtDate(book.loaned_at)}` : ''}` : 'Ninguém'] as [string, string]]),
             ] as [string, string | number][]).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 border-b border-line py-3 text-[15px]">
                 <dt className="text-muted">{k}</dt>
@@ -304,7 +342,7 @@ export function BookDetail() {
               </div>
             ))}
           </dl>
-          <LendPanel book={book} />
+          {book.status !== 'quero_comprar' && <LendPanel book={book} />}
 
         </>
       ) : (

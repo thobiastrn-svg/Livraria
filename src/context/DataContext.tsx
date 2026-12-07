@@ -378,7 +378,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const p = Math.max(0, Math.min(max, Math.round(page || 0)))
       if (p === book.current_page) return null
       const patch: Partial<BookInput> = { current_page: p }
-      if ((book.status === 'quero_ler' || book.status === 'abandonado') && p > 0) {
+      if ((book.status === 'quero_ler' || book.status === 'quero_comprar' || book.status === 'abandonado') && p > 0) {
         patch.status = 'lendo'
         patch.start_date = book.start_date ?? today()
       }

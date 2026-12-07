@@ -4,7 +4,7 @@ import { emptyBook, FORMAT_LABEL, STATUS_LABEL, type Book, type BookInput, type 
 const HEADERS = [
   'Título', 'Autores', 'ISBN', 'Status', 'Formato', 'Páginas', 'Página atual', 'Nota',
   'Início', 'Término', 'Categorias', 'Editora', 'Ano', 'Onde comprei', 'Emprestado para', 'Capa', 'Sinopse',
-  'Série', 'Nº na série', 'Volumes da série',
+  'Série', 'Nº na série', 'Volumes da série', 'Preço', 'Onde comprar',
 ]
 
 function cell(v: unknown): string {
@@ -18,6 +18,7 @@ export function booksToCsv(books: Book[]): string {
     b.start_date, b.end_date, b.categories.join(', '), b.publisher, b.published_year, b.purchase_place, b.loaned_to,
     b.cover_url, b.synopsis,
     b.series_name, numLabel(b.series_number), b.series_total,
+    b.wish_price != null ? String(b.wish_price).replace('.', ',') : '', b.wish_store,
   ].map(cell).join(';'))
   return '﻿' + [HEADERS.join(';'), ...rows].join('\r\n')
 }
@@ -73,6 +74,8 @@ const COLUMN_ALIASES: Record<string, string[]> = {
   series_name: ['serie', 'saga', 'series', 'colecao'],
   series_number: ['no na serie', 'nº na serie', 'numero na serie', 'volume', 'series number', 'vol.'],
   series_total: ['volumes da serie', 'total de volumes'],
+  wish_price: ['preco', 'price'],
+  wish_store: ['onde comprar'],
 }
 
 function mapStatus(raw: string): Status {
@@ -80,6 +83,7 @@ function mapStatus(raw: string): Status {
   if (['lido', 'read', 'lidos'].includes(v)) return 'lido'
   if (['lendo', 'currently-reading', 'currently reading'].includes(v)) return 'lendo'
   if (['abandonado', 'abandonei', 'did-not-finish', 'dnf'].includes(v)) return 'abandonado'
+  if (['quero comprar', 'lista de desejos', 'wishlist', 'comprar'].includes(v)) return 'quero_comprar'
   return 'quero_ler'
 }
 
@@ -158,6 +162,10 @@ export function csvToBooks(text: string): ImportResult {
         series_name: get(row, 'series_name'),
         series_number: parseNum(get(row, 'series_number')),
         series_total: parseInt(get(row, 'series_total'), 10) > 0 ? Math.min(500, parseInt(get(row, 'series_total'), 10)) : null,
+      } : {}),
+      ...(status === 'quero_comprar' ? {
+        wish_price: Number(get(row, 'wish_price').replace(/[^\d,.]/g, '').replace(',', '.')) || null,
+        wish_store: get(row, 'wish_store') || null,
       } : {}),
     })
   }
