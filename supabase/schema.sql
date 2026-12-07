@@ -719,3 +719,22 @@ drop trigger if exists books_share_details on public.books;
 create trigger books_share_details
   after update of cover_url, synopsis, categories, pages, isbn, publisher, published_year, spine_color on public.books
   for each row execute function public.share_book_details();
+
+-- =====================================================================
+-- Versão 1.5: atualização em tempo real
+--
+-- O app de quem pegou emprestado recebe na hora o que o dono completa
+-- no livro, e os dois lados veem convites e devoluções sem sair do app.
+-- Cada pessoa só recebe as mudanças das linhas que ela já pode ver.
+-- =====================================================================
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'books') then
+      alter publication supabase_realtime add table public.books;
+    end if;
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'loans') then
+      alter publication supabase_realtime add table public.loans;
+    end if;
+  end if;
+end $$;

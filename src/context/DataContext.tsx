@@ -174,6 +174,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [userId, reload])
 
+  // Live changes from the other side of a loan: the owner completing the book reaches the borrowed copy,
+  // and invitations, returns and confirmations show up without leaving the app
+  useEffect(() => {
+    if (!userId) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void reload({ silent: true }), 1200) }
+    const channel = db().channel(`live-${userId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'books', filter: `user_id=eq.${userId}` }, (p) => {
+        if ((p.new as Partial<Book>).loan_id) soon()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'loans' }, soon)
+      .subscribe()
+    return () => { clearTimeout(timer); void db().removeChannel(channel) }
+  }, [userId, reload])
+
   const replaceBook = (b: Book) => setBooks((prev) => prev.map((x) => (x.id === b.id ? b : x)))
 
   const fillSpineColor = useCallback(async (b: Book) => {
