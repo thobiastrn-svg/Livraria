@@ -1,3 +1,4 @@
+import { cleanCoverUrl } from './covers'
 export interface FoundBook {
   key: string
   title: string
@@ -91,8 +92,7 @@ function plainText(html: string): string {
 }
 
 function bestCover(links?: VolumeInfo['imageLinks']): string {
-  const u = links?.thumbnail ?? links?.smallThumbnail ?? ''
-  return u.replace(/^http:/, 'https:').replace('&edge=curl', '')
+  return cleanCoverUrl(links?.thumbnail ?? links?.smallThumbnail ?? '') ?? ''
 }
 
 function toFound(id: string, v: VolumeInfo): FoundBook {

@@ -756,3 +756,32 @@ update public.books c
    and l.status in ('ativo', 'devolvendo', 'devolvido')
    and nullif(c.purchase_place, '') is null
    and nullif(o.purchase_place, '') is not null;
+
+-- =====================================================================
+-- Versão 1.7: capas da Amazon no tamanho original, sem o quadrado branco
+--
+-- Endereços como …/images/W/<código temporário>/images/I/<id>._AC_UF350,350_….jpg
+-- viram …/images/I/<id>.jpg (a imagem original, grande e sem bordas).
+-- Os endereços antigos ficam guardados em cover_url_backup, para desfazer
+-- se for preciso. O app faz a mesma limpeza ao salvar uma capa nova.
+-- =====================================================================
+create table if not exists public.cover_url_backup (
+  book_id uuid primary key references public.books(id) on delete cascade,
+  old_url text not null,
+  saved_at timestamptz not null default now()
+);
+alter table public.cover_url_backup enable row level security;  -- sem políticas: só o painel do Supabase lê
+
+insert into public.cover_url_backup (book_id, old_url)
+select id, cover_url
+  from public.books
+ where cover_url ~ '^https?://(m\.media-amazon\.com|images-[a-z]{2}\.ssl-images-amazon\.com)/images/(W/[^/]+/)?(images/)?I/[A-Za-z0-9+%-]+\.[^/]+$'
+   and cover_url !~ '^https://m\.media-amazon\.com/images/I/[A-Za-z0-9+%-]+\.jpg$'
+on conflict (book_id) do nothing;
+
+update public.books
+   set cover_url = regexp_replace(cover_url,
+         '^https?://(m\.media-amazon\.com|images-[a-z]{2}\.ssl-images-amazon\.com)/images/(W/[^/]+/)?(images/)?I/([A-Za-z0-9+%-]+)\.[^/]+$',
+         'https://m.media-amazon.com/images/I/\4.jpg')
+ where cover_url ~ '^https?://(m\.media-amazon\.com|images-[a-z]{2}\.ssl-images-amazon\.com)/images/(W/[^/]+/)?(images/)?I/[A-Za-z0-9+%-]+\.[^/]+$'
+   and cover_url !~ '^https://m\.media-amazon\.com/images/I/[A-Za-z0-9+%-]+\.jpg$';

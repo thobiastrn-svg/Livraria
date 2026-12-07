@@ -4,6 +4,7 @@ import { extractSpineColor } from '../lib/color'
 import { today } from '../lib/dates'
 import { RateLimitError, findBestMatch, findByIsbn } from '../lib/googleBooks'
 import { celebrate } from '../lib/celebrate'
+import { cleanCoverUrl } from '../lib/covers'
 import { bookColors } from '../lib/color'
 import type { Book, BookInput, BookShelf, Goal, Loan, LoanInvite, LoanProgress, Note, NoteKind, Profile, ReadingDay, ReadingLog, Shelf, Status } from '../lib/types'
 import { useAuth } from './AuthContext'
@@ -77,6 +78,7 @@ function clean(input: Partial<BookInput>): Partial<BookInput> {
   if ('title' in input) out.title = (input.title ?? '').trim()
   if ('current_page' in input) out.current_page = input.current_page ?? 0
   if ('categories' in input) out.categories = input.categories ?? []
+  if (typeof out.cover_url === 'string') out.cover_url = cleanCoverUrl(out.cover_url)
   return out as Partial<BookInput>
 }
 
