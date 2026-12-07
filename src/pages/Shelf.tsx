@@ -11,18 +11,22 @@ import { pct, surname } from '../lib/stats'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, type Book, type Format, type Status } from '../lib/types'
 import { usePref } from '../lib/usePref'
 import { agoLabel, progressLabel } from '../lib/loans'
+import { arrange, numLabel, seriesOf, type Slot, type SlotSeries } from '../lib/series'
+import { Sheet } from '../components/Sheet'
 import { OPEN_LOAN } from '../lib/types'
 
 type View = 'case' | 'grid' | 'list'
 type CaseMode = 'spine' | 'front'
-type Group = 'status' | 'cat' | 'aut' | 'cor' | 'custom' | 'manual'
+type Group = 'status' | 'cat' | 'aut' | 'cor' | 'serie' | 'custom' | 'manual'
 type Sort = 'rec' | 'tit' | 'aut' | 'nota' | 'prog'
 
 const VIEWS: View[] = ['case', 'grid', 'list']
 const MODES: CaseMode[] = ['spine', 'front']
-const GROUPS: Group[] = ['status', 'cat', 'aut', 'cor', 'custom', 'manual']
+const GROUPS: Group[] = ['status', 'cat', 'aut', 'cor', 'serie', 'custom', 'manual']
 const SORTS: Sort[] = ['rec', 'tit', 'aut', 'nota', 'prog']
-const GROUP_LABEL: Record<Group, string> = { status: 'Por status', cat: 'Categoria', aut: 'Autor A–Z', cor: 'Por cor', custom: 'Minhas estantes', manual: 'Minha ordem' }
+const GROUP_LABEL: Record<Group, string> = { status: 'Por status', cat: 'Categoria', aut: 'Autor A–Z', cor: 'Por cor', serie: 'Série', custom: 'Minhas estantes', manual: 'Minha ordem' }
+const GROUP_NOW: Record<Group, string> = { status: 'por status', cat: 'por categoria', aut: 'por autor', cor: 'por cor', serie: 'por série', custom: 'por minhas estantes', manual: 'em minha ordem' }
+const TOGETHER = ['on', 'off'] as const
 const HEIGHTS = [118, 128, 108, 132, 122, 114]
 const LOANS = 'Emprestados'
 const LOANS_OUT = 'Fora de casa'
@@ -55,6 +59,10 @@ export function Shelf() {
   const [mode, setMode] = usePref<CaseMode>('shelf.mode', 'spine', MODES)
   const [group, setGroup] = usePref<Group>('shelf.group', 'status', GROUPS)
   const [sort, setSort] = usePref<Sort>('shelf.sort', 'rec', SORTS)
+  // series stand together, in order, in every grouping but your own order
+  const [togetherPref, setTogether] = usePref<'on' | 'off'>('shelf.series', 'on', TOGETHER)
+  const together = togetherPref === 'on'
+  const [organizing, setOrganizing] = useState(false)
   const [arranging, setArranging] = useState(false)
   const [order, setOrder] = useState<string[]>([])
   const [lifted, setLifted] = useState<string | null>(null)
@@ -71,8 +79,16 @@ export function Shelf() {
     return books.filter((b) =>
       (status === 'all' || (status === 'emprestados' ? !!b.loaned_to : b.status === status)) &&
       (format === 'all' || b.format === format) &&
-      (!q || [b.title, b.authors ?? '', b.isbn ?? '', ...b.categories].join(' ').toLowerCase().includes(q)))
+      (!q || [b.title, b.authors ?? '', b.isbn ?? '', b.series_name ?? '', ...b.categories].join(' ').toLowerCase().includes(q)))
   }, [books, status, format, query])
+
+  // the whole series comes to every status shelf: its other volumes match the search and format, whatever their status
+  const pool = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return books.filter((b) =>
+      (format === 'all' || b.format === format) &&
+      (!q || [b.title, b.authors ?? '', b.isbn ?? '', b.series_name ?? '', ...b.categories].join(' ').toLowerCase().includes(q)))
+  }, [books, format, query])
 
   const sorted = useMemo(() => {
     const l = [...filtered]
@@ -111,6 +127,13 @@ export function Shelf() {
     }
     if (group === 'aut') return [['Autores de A a Z', [...filtered].sort((a, b) => surname(a.authors).localeCompare(surname(b.authors)))]]
     if (group === 'cor') return [['Arco-íris', [...filtered].sort((a, b) => hue(bookColors(a.title, a.spine_color)[0]) - hue(bookColors(b.title, b.spine_color)[0]))]]
+    if (group === 'serie') {
+      const all = [...seriesOf(filtered).values()].sort((a, b) => a.name.localeCompare(b.name))
+      const out: [string, Book[]][] = all.map((x) => [x.name, x.books])
+      const loose = filtered.filter((b) => !b.series_name?.trim())
+      if (loose.length) out.push(['Livros avulsos', loose])
+      return out
+    }
     if (group === 'custom') {
       const out: [string, Book[]][] = shelves.map((s) => {
         const ids = new Set(links.filter((l) => l.shelf_id === s.id).map((l) => l.book_id))
@@ -122,6 +145,13 @@ export function Shelf() {
     }
     return [['Minha ordem', [...filtered].sort(byManual)]]
   }, [arranging, order, books, filtered, group, shelves, links, status])
+
+  // each shelf laid out: series together, and in the status grouping the whole series with the others marked
+  const shelvesOf = useMemo((): { name: string; slots: Slot[]; count: number }[] => groups.map(([name, list]) => {
+    const st = group === 'status' && !arranging ? STATUS_ORDER.find((x) => STATUS_LABEL[x] === name) : undefined
+    const keep = !arranging && name !== LOANS && status !== 'emprestados' && group !== 'manual' && (together || group === 'serie')
+    return { name, slots: arrange(list, { together: keep, pool: st ? pool : undefined, shelfStatus: st }), count: list.length }
+  }), [groups, group, arranging, status, together, pool])
 
   const startArranging = () => {
     setGroup('manual')
@@ -239,14 +269,35 @@ export function Shelf() {
             >
               {arranging ? 'Concluir' : 'Arrumar'}
             </button>
+            {!arranging && (
+              <button type="button" onClick={() => setOrganizing(true)} aria-label="Organizar a estante" className="relative grid h-11 w-11 flex-none place-items-center rounded-full border border-line">
+                <Icon name="sliders" size={20} />
+                {(group !== 'status' || !together) && <i className="absolute right-0.5 top-0.5 h-[9px] w-[9px] rounded-full bg-gold shadow-[0_0_0_2px_var(--bg)]" aria-hidden="true" />}
+              </button>
+            )}
           </div>
           {!arranging && (
-            <div className="no-scrollbar -mx-6 mt-2.5 flex gap-2 overflow-x-auto px-6">
+            <p className="mt-2 text-[12.5px] text-muted">
+              Agrupado <b className="font-semibold text-ink">{GROUP_NOW[group]}</b>
+              {group !== 'manual' && group !== 'serie' && <> · séries {together ? 'juntas' : 'soltas'}</>}
+            </p>
+          )}
+          <Sheet open={organizing} onClose={() => setOrganizing(false)} title="Organizar a estante">
+            <p className="eyebrow mt-3">Agrupar</p>
+            <div className="mt-2 flex flex-wrap gap-2">
               {GROUPS.filter((g) => g !== 'custom' || shelves.length > 0).map((g) => (
-                <Chip key={g} subtle on={group === g} onClick={() => setGroup(g)}>{GROUP_LABEL[g]}</Chip>
+                <Chip key={g} on={group === g} onClick={() => setGroup(g)}>{GROUP_LABEL[g]}</Chip>
               ))}
             </div>
-          )}
+            <div className={`mt-5 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 ${group === 'manual' || group === 'serie' ? 'opacity-50' : ''}`}>
+              <span className="text-[14px]" id="keep-series">
+                Manter as séries juntas
+                <small className="mt-0.5 block text-xs text-muted">Os volumes ficam lado a lado, em ordem. No agrupamento por status, a série aparece inteira em cada prateleira.</small>
+              </span>
+              <button type="button" role="switch" aria-checked={together} aria-labelledby="keep-series" disabled={group === 'manual' || group === 'serie'} onClick={() => setTogether(together ? 'off' : 'on')} className={`switch ${together ? 'on' : ''}`} />
+            </div>
+            <button type="button" onClick={() => setOrganizing(false)} className="mt-5 h-12 w-full rounded-full bg-accent font-semibold text-on-accent">Pronto</button>
+          </Sheet>
         </>
       ) : (
         <div className="mt-3 flex justify-between gap-2">
@@ -282,14 +333,14 @@ export function Shelf() {
               Toque num livro para pegá-lo. Depois toque no livro que deve ficar à direita dele, ou em Fim.
             </p>
           )}
-          {groups.map(([name, list]) => !arranging && (status === 'emprestados' || (group === 'status' && name === LOANS)) ? (
+          {shelvesOf.map(({ name, slots, count }) => !arranging && (status === 'emprestados' || (group === 'status' && name === LOANS)) ? (
             <section key={name}>
               <div className="mb-2 mt-[18px] flex items-baseline justify-between">
                 <h2 className="font-serif text-[19px] italic text-wood-ink">{name}</h2>
-                <span className="text-[13px] text-muted">{list.length} {list.length === 1 ? 'livro' : 'livros'}</span>
+                <span className="text-[13px] text-muted">{count} {count === 1 ? 'livro' : 'livros'}</span>
               </div>
               <div className="case case-loans">
-                {list.map((b, i) => (
+                {slots.flatMap((x) => (x.kind === 'book' ? [x.book] : [])).map((b, i) => (
                   <button key={b.id} data-flip={`fora-${b.id}`} type="button" onClick={(e) => tap(b, e)} aria-label={`${b.title}, com ${b.loaned_to}`} className="case-slot">
                     <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={70} />
                     <i className="loan-tag" style={{ animationDelay: `${-i * 0.9}s` }} aria-hidden="true">
@@ -303,16 +354,20 @@ export function Shelf() {
             <section key={name}>
               <div className="mb-2 mt-[18px] flex items-baseline justify-between">
                 <h2 className="font-serif text-[19px] italic text-wood-ink">{name}</h2>
-                <span className="text-[13px] text-muted">{list.length} {list.length === 1 ? 'livro' : 'livros'}</span>
+                <span className="text-[13px] text-muted">{count} {count === 1 ? 'livro' : 'livros'}</span>
               </div>
               <div className={`case ${mode === 'spine' ? 'case-spines' : 'case-covers'}`}>
-                {list.map((b) => (mode === 'spine' ? (
-                  <SpineSlot key={b.id} book={b} lifted={lifted === b.id} onTap={(e) => tap(b, e)} />
+                {slots.map((x) => x.kind === 'gap' ? (
+                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} onTap={() => navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
+                ) : mode === 'spine' ? (
+                  <SpineSlot key={x.book.id} flipId={x.other ? `${name}~${x.book.id}` : x.book.id} book={x.book} series={x.series} other={x.other} lifted={lifted === x.book.id} onTap={(e) => tap(x.book, e)} />
                 ) : (
-                  <button key={b.id} data-flip={b.id} type="button" onClick={(e) => tap(b, e)} aria-label={b.title} className={`case-slot ${lifted === b.id ? 'lifted' : ''}`}>
-                    <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={66} />
+                  <button key={x.book.id} data-flip={x.other ? `${name}~${x.book.id}` : x.book.id} type="button" onClick={(e) => tap(x.book, e)} aria-label={`${x.book.title}${x.other ? `, ${STATUS_LABEL[x.other]}` : ''}`} className={`case-slot ${lifted === x.book.id ? 'lifted' : ''}`}>
+                    {x.other ? <SketchCover book={x.book} status={x.other} /> : <Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} />}
+                    {x.series && x.book.series_number != null && <i className="vol-num cover-num">{numLabel(x.book.series_number)}</i>}
+                    {x.series && <SeriesCord s={x.series} />}
                   </button>
-                )))}
+                ))}
                 {arranging && (
                   <button type="button" onClick={moveToEnd} className="case-slot w-10 items-center justify-center rounded-md border-[1.5px] border-dashed border-muted text-[11px] text-muted">
                     Fim
@@ -325,7 +380,9 @@ export function Shelf() {
             <p className="mt-3 text-center text-xs text-muted">
               {status === 'emprestados'
                 ? 'Toque num livro para ver os detalhes ou marcar como devolvido'
-                : mode === 'spine' ? 'A fita vermelha marca o livro que você está lendo' : 'Toque numa capa para abrir o livro'}
+                : group === 'status' && together && shelvesOf.some((g) => g.slots.some((x) => x.kind === 'book' && x.other))
+                  ? 'Os volumes desenhados a nanquim são da mesma série, em outra prateleira'
+                  : mode === 'spine' ? 'A fita vermelha marca o livro que você está lendo' : 'Toque numa capa para abrir o livro'}
             </p>
           )}
         </>
@@ -348,6 +405,7 @@ export function Shelf() {
               <span className="flex flex-1 flex-col gap-0.5">
                 <b className="text-sm">{b.title}</b>
                 <span className="truncate text-[13px] text-muted">{b.authors}</span>
+                {b.series_name && <span className="truncate font-serif text-[12.5px] italic text-wood-ink">{b.series_name}{b.series_number != null ? ` · ${numLabel(b.series_number)}` : ''}</span>}
                 <span className="flex items-center gap-1.5">
                   <StatusPill status={b.status} />
                   {b.loaned_to
@@ -365,18 +423,49 @@ export function Shelf() {
   )
 }
 
-function SpineSlot({ book, lifted, onTap }: { book: Book; lifted: boolean; onTap: (e: MouseEvent<HTMLElement>) => void }) {
+function SpineSlot({ book, lifted, onTap, series, other, flipId }: { flipId?: string; book: Book; lifted: boolean; onTap: (e: MouseEvent<HTMLElement>) => void; series?: SlotSeries; other?: Status }) {
   const [c1, c2] = bookColors(book.title, book.spine_color)
   const width = Math.round(17 + (Math.min(book.pages ?? 280, 700) / 700) * 28)
   const height = HEIGHTS[seed(book.id) % HEIGHTS.length]
   const style = { width, '--c1': c1, '--c2': c2 } as CSSProperties
   return (
-    <button type="button" data-flip={book.id} onClick={onTap} aria-label={`${book.title}, ${book.authors ?? ''}`} className={`case-slot ${lifted ? 'lifted' : ''}`} style={style}>
-      {book.status === 'lendo' && <i className="ribbon" style={{ bottom: height - 16 }} />}
-      {book.loaned_to && <i className="spine-tag" style={{ top: `calc(var(--rh) - ${height - 4}px)` }} aria-hidden="true" />}
-      <span className={`book-spine ${isLight(c1) ? 'light' : ''}`} style={{ height }}>
+    <button type="button" data-flip={flipId ?? book.id} onClick={onTap} aria-label={`${book.title}, ${book.authors ?? ''}${other ? `, ${STATUS_LABEL[other]}` : ''}`} className={`case-slot ${lifted ? 'lifted' : ''}`} style={style}>
+      {book.status === 'lendo' && !other && <i className="ribbon" style={{ bottom: height - 16 }} />}
+      {book.loaned_to && !other && <i className="spine-tag" style={{ top: `calc(var(--rh) - ${height - 4}px)` }} aria-hidden="true" />}
+      <span className={`book-spine ${isLight(c1) ? 'light' : ''} ${other ? `sketch st-${other}` : ''}`} style={{ height }}>
         <b>{book.title}</b>
+        {other && <em className="sketch-word">{STATUS_LABEL[other].toLowerCase()}</em>}
+        {series && book.series_number != null && <i className="vol-num">{numLabel(book.series_number)}</i>}
       </span>
+      {series && <SeriesCord s={series} />}
+    </button>
+  )
+}
+
+/** A volume of the series that lives on another shelf: drawn in ink on hatched paper, its status written at the foot. */
+function SketchCover({ book, status }: { book: Book; status: Status }) {
+  return (
+    <span className={`sketch sketch-cover st-${status}`} style={{ width: 66 }} aria-hidden="true">
+      <b>{book.title}</b>
+      <em className="sketch-word">{STATUS_LABEL[status].toLowerCase()}</em>
+    </span>
+  )
+}
+
+/** The gold cord under the books of a series, with its name under the first one. */
+function SeriesCord({ s }: { s: SlotSeries }) {
+  return <i className={`series-cord ${s.first ? 'first' : ''} ${s.last ? 'last' : ''}`} data-name={s.first ? s.name : undefined} aria-hidden="true" />
+}
+
+/** A missing volume: an empty, dashed place in the row. */
+function GapSlot({ n, series, spine, onTap }: { n: number; series: SlotSeries; spine: boolean; onTap: () => void }) {
+  return (
+    <button type="button" onClick={onTap} aria-label={`Falta o livro ${n} de ${series.name}`} className="case-slot" style={{ width: spine ? 22 : 66 }}>
+      <span className={`vol-gap ${spine ? '' : 'vol-gap-cover'}`}>
+        <span className="vol-gap-word">falta</span>
+        <i>{n}</i>
+      </span>
+      <SeriesCord s={series} />
     </button>
   )
 }

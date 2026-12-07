@@ -1,3 +1,4 @@
+import { parseSeriesText } from './series'
 import { cleanCoverUrl } from './covers'
 export interface FoundBook {
   key: string
@@ -370,4 +371,22 @@ export async function coverCandidates(book: { title: string; authors?: string | 
   if (isbn.length >= 10) found.unshift({ url: `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`, source: 'Open Library', note: 'mesmo ISBN' })
   const seen = new Set<string>()
   return found.filter((o) => !seen.has(o.url) && seen.add(o.url)).slice(0, 15)
+}
+
+/**
+ * The series of an edition, when the book sources know it. Open Library keeps it on the edition
+ * ("Throne of Glass ; 4"); it is common for books in English and rare for Brazilian editions.
+ */
+export async function seriesFromSources(isbn: string): Promise<{ name: string; number: number | null } | null> {
+  const clean = isbn.replace(/[^0-9Xx]/g, '')
+  if (clean.length !== 10 && clean.length !== 13) return null
+  try {
+    const res = await fetch(`https://openlibrary.org/isbn/${clean}.json`)
+    if (!res.ok) return null
+    const ed = (await res.json()) as { series?: string[] }
+    const first = ed.series?.find((x) => typeof x === 'string' && x.trim())
+    return first ? parseSeriesText(first) : null
+  } catch {
+    return null
+  }
 }

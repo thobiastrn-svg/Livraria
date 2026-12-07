@@ -17,6 +17,7 @@ import { Stats } from './pages/Stats'
 import { Complete } from './pages/Complete'
 import { Yearbook } from './pages/Yearbook'
 import { Invite } from './pages/Invite'
+import { SeriesPage } from './pages/Series'
 import { isConfigured } from './lib/supabase'
 import { syncThemeColor } from './lib/theme'
 import { registerSW } from 'virtual:pwa-register'
@@ -47,6 +48,7 @@ function App() {
             <Route path="ajustes" element={<Settings />} />
             <Route path="anuario/:year" element={<Yearbook />} />
             <Route path="completar" element={<Complete />} />
+            <Route path="serie/:key" element={<SeriesPage />} />
             <Route path="convite/:key" element={<Invite />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

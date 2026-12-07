@@ -40,6 +40,8 @@ interface DataApi {
   reload: (opts?: { silent?: boolean }) => Promise<void>
   addBook: (input: BookInput) => Promise<Book | null>
   updateBook: (id: string, patch: Partial<BookInput>) => Promise<Book | null>
+  /** The same change in several books at once (a series' number of volumes, joining books to a series). */
+  updateBooks: (ids: string[], patch: Partial<BookInput>) => Promise<boolean>
   deleteBook: (id: string) => Promise<boolean>
   /** Moves the bookmark; resolves to the saved book (null if nothing changed or it failed). */
   setProgress: (book: Book, page: number) => Promise<Book | null>
@@ -285,6 +287,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<DataApi>(() => ({
     loading, loadError, books, notes, shelves, links, goals, days, logs, loans, progress, profile, reload, updateBook,
+
+    async updateBooks(ids, patch) {
+      if (!ids.length) return true
+      const { data, error } = await db().from('books').update(clean(patch)).in('id', ids).select()
+      if (error) { fail('Não foi possível salvar', error); return false }
+      for (const b of data as Book[]) replaceBook(b)
+      return true
+    },
 
     async saveProfile(patch) {
       if (!userId) return false

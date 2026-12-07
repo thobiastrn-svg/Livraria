@@ -1,7 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useData } from '../context/DataContext'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, type BookInput } from '../lib/types'
 import { today } from '../lib/dates'
+import { guessFromShelf, guessFromTitle, numLabel, parseNum, seriesKey, seriesOf, type SeriesGuess } from '../lib/series'
+import { seriesFromSources } from '../lib/googleBooks'
 import { Cover } from './Cover'
 import { CoverPicker, coverPatch, editSources } from './CoverPicker'
 import { Chip, Stars } from './ui'
@@ -11,6 +13,8 @@ interface Props {
   initialShelves?: string[]
   submitLabel: string
   onSubmit: (input: BookInput, shelfIds: string[]) => Promise<void>
+  /** Adding a new book: suggest its series (from the title, the book sources or your shelf), for you to confirm. */
+  suggestSeries?: boolean
 }
 
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -22,14 +26,40 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   )
 }
 
-export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }: Props) {
-  const { shelves } = useData()
+export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, suggestSeries }: Props) {
+  const { shelves, books } = useData()
   const [b, setB] = useState<BookInput>(initial)
   const [cats, setCats] = useState(initial.categories.join(', '))
   const [shelfIds, setShelfIds] = useState<string[]>(initialShelves)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [picker, setPicker] = useState<false | 'choose' | 'adjust'>(false)
+  const [numText, setNumText] = useState(numLabel(initial.series_number))
+  const series = useMemo(() => seriesOf(books), [books])
+  const [guess, setGuess] = useState<SeriesGuess | null>(null)
+  const [noGuess, setNoGuess] = useState(false)
+
+  // a new book: where might it belong? the title first, then your shelf, then the book sources
+  useEffect(() => {
+    if (!suggestSeries || initial.series_name) return
+    const local = guessFromTitle(initial.title) ?? guessFromShelf(initial, books)
+    if (local) { setGuess(local); return }
+    if (!initial.isbn) return
+    let alive = true
+    void seriesFromSources(initial.isbn).then((g) => {
+      if (!alive || !g) return
+      // a series you already have keeps the name as you wrote it
+      const mine = series.get(seriesKey(g.name))
+      setGuess({ name: mine?.name ?? g.name, number: g.number, why: mine ? 'Pela fonte de dados do livro, e a série já está na sua estante' : 'Pela fonte de dados do livro' })
+    })
+    return () => { alive = false }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const takeGuess = () => {
+    if (!guess) return
+    setB((prev) => ({ ...prev, series_name: guess.name, series_number: guess.number }))
+    setNumText(numLabel(guess.number))
+    setGuess(null)
+  }
 
   const set = <K extends keyof BookInput>(k: K, v: BookInput[K]) => setB((prev) => ({ ...prev, [k]: v }))
   const num = (v: string) => (v === '' ? null : Math.max(0, parseInt(v, 10) || 0))
@@ -52,9 +82,19 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
     if (!b.title.trim()) return setError('Informe o título do livro.')
     if (b.start_date && b.end_date && b.end_date < b.start_date) return setError('A data de término está antes da data de início.')
     if (b.pages && b.current_page > b.pages) return setError('A página atual passa do total de páginas.')
+    if (b.series_name?.trim() && numText.trim() && parseNum(numText) == null) return setError('O número na série deve ser como 1, 2 ou 0,5.')
     setSaving(true)
     try {
-      await onSubmit({ ...b, categories: cats.split(',').map((c) => c.trim()).filter(Boolean) }, shelfIds)
+      // a book joining a series takes the series' number of volumes
+      const s = series.get(seriesKey(b.series_name))
+      const sname = b.series_name?.trim() || null
+      await onSubmit({
+        ...b,
+        series_name: sname,
+        series_number: sname ? parseNum(numText) : null,
+        series_total: sname ? b.series_total ?? s?.total ?? null : null,
+        categories: cats.split(',').map((c) => c.trim()).filter(Boolean),
+      }, shelfIds)
     } finally {
       setSaving(false)
     }
@@ -85,6 +125,38 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
           </Field>
         </div>
       </div>
+
+      {guess && !noGuess && !b.series_name && (
+        <div className="mt-4 rounded-[14px] border border-gold bg-[color-mix(in_srgb,var(--gold)_12%,var(--surface))] px-3.5 py-3">
+          <p className="text-[14px] leading-snug">
+            Este parece ser {guess.number != null ? <>o <b className="font-serif font-normal">livro {numLabel(guess.number)}</b> de </> : <>da série </>}
+            <b className="font-serif text-[15px] font-normal">{guess.name}</b>.
+          </p>
+          <p className="mt-1 text-xs text-muted">{guess.why}</p>
+          <div className="mt-2.5 flex gap-2">
+            <button type="button" onClick={takeGuess} className="h-9 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-on-accent">Sim, juntar à série</button>
+            <button type="button" onClick={() => setNoGuess(true)} className="h-9 rounded-full border border-line-strong px-3.5 text-[13px] font-semibold">Não é</button>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-4 grid grid-cols-[1fr_84px] gap-2.5">
+        <Field label="Série ou saga">
+          <input className="field" list="series-names" value={b.series_name ?? ''} onChange={(e) => set('series_name', e.target.value)} placeholder="Sem série" autoComplete="off" />
+          <datalist id="series-names">
+            {[...series.values()].map((x) => <option key={x.key} value={x.name}>{`${x.books.length} ${x.books.length === 1 ? 'livro' : 'livros'}`}</option>)}
+          </datalist>
+        </Field>
+        <Field label="Nº">
+          <input className="field" inputMode="decimal" value={numText} onChange={(e) => setNumText(e.target.value)} placeholder="1" disabled={!b.series_name?.trim()} aria-label="Número na série" />
+        </Field>
+      </div>
+      {b.series_name?.trim() && (
+        <p className="mt-1.5 text-xs text-muted">
+          {series.get(seriesKey(b.series_name)) ? `Junto de ${series.get(seriesKey(b.series_name))!.books.filter((x) => x.title !== b.title).length} da série na sua estante. ` : 'Uma série nova. '}
+          Use frações para contos e prelúdios: 0,5 vem antes do 1.
+        </p>
+      )}
 
       <p className="mt-5 text-[13px] font-medium text-muted">Status</p>
       <div className="mt-2 flex flex-wrap gap-2">

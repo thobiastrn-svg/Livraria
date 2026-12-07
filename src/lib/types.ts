@@ -35,6 +35,10 @@ export interface Book {
   cover_h?: number | null
   /** Last time keeping a copy of the cover failed. */
   cover_fail_at?: string | null
+  /** The series or saga the book belongs to, its number in it (0.5 for a prelude) and how many volumes it has. */
+  series_name?: string | null
+  series_number?: number | null
+  series_total?: number | null
   created_at: string
   updated_at: string
 }

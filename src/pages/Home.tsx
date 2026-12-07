@@ -5,6 +5,7 @@ import { LoanNotices } from '../components/Loans'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { SignedName } from '../components/SignedName'
+import { ContinueSeries } from '../components/SeriesParts'
 import { NoteItem } from '../components/NoteItem'
 import { Fleuron, ProgressBar, SectionHead, Skeleton } from '../components/ui'
 import { FORMAT_LABEL } from '../lib/types'
@@ -169,6 +170,8 @@ export function Home() {
           </div>
         </section>
       )}
+
+      <ContinueSeries />
 
       {quote && quoteBook && (
         <Link to={`/livro/${quoteBook.id}`} className="lit mt-[22px] block rounded-[4px] bg-surface2 px-[18px] py-4">

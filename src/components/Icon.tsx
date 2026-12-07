@@ -24,6 +24,7 @@ const PATHS = {
   quote: <path d="M6 8h5v5c0 3-2 5-5 6M14 8h5v5c0 3-2 5-5 6" />,
   check: <path d="m5 12 5 5L20 7" />,
   bookmark: <path d="M7 3h10v18l-5-4-5 4z" />,
+  sliders: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
 }
 
 export type IconName = keyof typeof PATHS

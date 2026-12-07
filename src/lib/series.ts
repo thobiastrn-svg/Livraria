@@ -1,0 +1,149 @@
+import type { Book, Status } from './types'
+
+/**
+ * Series and sagas. A series is every book with the same series name, ignoring case and accents;
+ * each book may say its number in it (fractions for short stories and preludes: 0,5 comes before 1).
+ */
+
+export const seriesKey = (name: string | null | undefined) =>
+  (name ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+/** 1 → "1", 0.5 → "0,5" */
+export const numLabel = (n: number | null | undefined) => (n == null ? '' : Number.isInteger(n) ? String(n) : String(n).replace('.', ','))
+
+/** "0,5" or "3.5" → number; empty → null */
+export function parseNum(v: string): number | null {
+  const t = v.trim().replace(',', '.')
+  if (!t) return null
+  const n = Number(t)
+  return Number.isFinite(n) && n >= 0 && n < 10000 ? Math.round(n * 100) / 100 : null
+}
+
+export interface Series {
+  key: string
+  name: string
+  /** books in reading order: by number, the ones without a number last */
+  books: Book[]
+  /** volumes the series has, when the reader said so */
+  total: number | null
+  /** whole numbers missing from the shelf (holes in the numbering, or up to the total) */
+  missing: number[]
+}
+
+const byNumber = (a: Book, b: Book) =>
+  (a.series_number ?? Number.MAX_SAFE_INTEGER) - (b.series_number ?? Number.MAX_SAFE_INTEGER) || a.created_at.localeCompare(b.created_at)
+
+export function seriesOf(books: Book[]): Map<string, Series> {
+  const m = new Map<string, Book[]>()
+  for (const b of books) {
+    const k = seriesKey(b.series_name)
+    if (k) m.set(k, [...(m.get(k) ?? []), b])
+  }
+  const out = new Map<string, Series>()
+  for (const [key, list] of m) {
+    list.sort(byNumber)
+    // the name as written in the most recently changed book
+    const name = [...list].sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0].series_name!.trim()
+    const total = list.reduce<number | null>((t, b) => (b.series_total ? Math.max(t ?? 0, b.series_total) : t), null)
+    out.set(key, { key, name, books: list, total, missing: missingOf(list, total) })
+  }
+  return out
+}
+
+function missingOf(list: Book[], total: number | null) {
+  const have = new Set(list.filter((b) => b.series_number != null && Number.isInteger(b.series_number)).map((b) => b.series_number!))
+  const top = Math.max(total ?? 0, ...have, 0)
+  if (!have.size && !total) return []
+  const out: number[] = []
+  for (let n = 1; n <= Math.min(top, 60); n++) if (!have.has(n)) out.push(n)
+  return out
+}
+
+/** The next volume after a book: a book on the shelf, a missing number, or nothing (the end). */
+export function nextIn(s: Series, book: Book): { book?: Book; missing?: number } | null {
+  const i = s.books.findIndex((b) => b.id === book.id)
+  const n = book.series_number
+  const after = s.books.slice(i + 1).find((b) => b.series_number == null || n == null || b.series_number > n)
+  if (n != null) {
+    const gap = s.missing.find((m) => m > n)
+    if (gap != null && (!after || after.series_number == null || gap < after.series_number)) return { missing: gap }
+  }
+  return after ? { book: after } : null
+}
+
+// ---------- the shelf ----------
+
+export type Slot =
+  | { kind: 'book'; book: Book; series?: SlotSeries; other?: Status }
+  | { kind: 'gap'; n: number; series: SlotSeries }
+
+/** Where a volume sits in its series' run on the shelf: the gold cord under it, and its number. */
+export interface SlotSeries { key: string; name: string; first: boolean; last: boolean }
+
+/**
+ * Lays out one shelf. With `together`, the books of a series stand side by side in order, where the first of them would be.
+ * With `pool` (the status grouping), the whole series comes along, the volumes of other statuses marked with theirs.
+ * Missing volumes leave a dashed place when the whole series is on the shelf.
+ */
+export function arrange(list: Book[], opts: { together: boolean; pool?: Book[]; shelfStatus?: Status }): Slot[] {
+  if (!opts.together) return list.map((book) => ({ kind: 'book', book }))
+  const inList = seriesOf(list)
+  const whole = opts.pool ? seriesOf(opts.pool) : null
+  const placed = new Set<string>()
+  const out: Slot[] = []
+  for (const book of list) {
+    const k = seriesKey(book.series_name)
+    if (!k) { out.push({ kind: 'book', book }); continue }
+    if (placed.has(k)) continue
+    placed.add(k)
+    const s = whole?.get(k) ?? inList.get(k)!
+    const run: Slot[] = []
+    // every volume in order, with the missing numbers in their places
+    const gaps = whole || s.books.length === (inList.get(k)?.books.length ?? 0) ? [...s.missing] : []
+    for (const b of s.books) {
+      while (gaps.length && b.series_number != null && gaps[0] < b.series_number) run.push({ kind: 'gap', n: gaps.shift()!, series: tag(s) })
+      const other = opts.shelfStatus && b.status !== opts.shelfStatus ? b.status : undefined
+      run.push({ kind: 'book', book: b, series: tag(s), other })
+    }
+    for (const n of gaps) run.push({ kind: 'gap', n, series: tag(s) })
+    run.forEach((r, i) => { r.series!.first = i === 0; r.series!.last = i === run.length - 1 })
+    out.push(...run)
+  }
+  return out
+}
+const tag = (s: Series): SlotSeries => ({ key: s.key, name: s.name, first: false, last: false })
+
+// ---------- suggestions when adding a book ----------
+
+export interface SeriesGuess { name: string; number: number | null; why: string }
+
+/** Patterns in a title: "Livro 2", "Vol. 3", "#2", "(Série Tal, 2)", "Tal - Livro 2". */
+export function guessFromTitle(title: string): SeriesGuess | null {
+  const t = title.trim()
+  let m = t.match(/\(([^()]+?)[,;#]\s*(?:livro|vol(?:ume)?\.?|book|n[ºo°.]?)?\s*(\d+(?:[.,]\d+)?)\)\s*$/i)
+  if (m) return { name: m[1].trim(), number: parseNum(m[2]), why: 'Pelo título' }
+  m = t.match(/^(.+?)\s*[-–—:]\s*(?:livro|vol(?:ume)?\.?|book|parte)\s*(\d+(?:[.,]\d+)?)\b/i)
+  if (m) return { name: m[1].trim(), number: parseNum(m[2]), why: 'Pelo título' }
+  return null
+}
+
+/** "Throne of Glass ; 4", "Série Tal, #2" → name and number (Open Library writes series like this). */
+export function parseSeriesText(v: string): { name: string; number: number | null } | null {
+  const m = v.match(/^(.*?)(?:\s*[;,#(]\s*(?:livro|vol(?:ume)?\.?|book|n[ºo°.]?)?\s*#?(\d+(?:[.,]\d+)?)\)?)?\s*$/i)
+  const name = (m?.[1] ?? v).replace(/^(s[ée]rie|series|cole[cç][aã]o)\s*:?\s*/i, '').replace(/[\s,;:-]+$/, '').trim()
+  if (!name) return null
+  return { name, number: m?.[2] ? parseNum(m[2]) : null }
+}
+
+const firstAuthor = (a: string | null | undefined) => seriesKey((a ?? '').split(',')[0])
+
+/** The reader's own shelf: a series by the same author. */
+export function guessFromShelf(book: { title: string; authors?: string | null }, books: Book[]): SeriesGuess | null {
+  const au = firstAuthor(book.authors)
+  if (!au) return null
+  const mine = [...seriesOf(books).values()].filter((s) => s.books.some((b) => firstAuthor(b.authors) === au))
+  if (mine.length !== 1) return null
+  const s = mine[0]
+  const n = s.missing[0] ?? null
+  return { name: s.name, number: n, why: `Mesmo autor de ${s.name}, que já está na sua estante` }
+}

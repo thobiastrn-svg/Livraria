@@ -53,6 +53,10 @@ alter table public.books add column if not exists shelf_order integer;
 alter table public.books add column if not exists updated_at timestamptz not null default now();
 -- Versão 1.1: a frase que fica, escrita ao fechar o livro (colofão)
 alter table public.books add column if not exists colophon text;
+-- Versão 1.9: séries e sagas (ver o fim do script)
+alter table public.books add column if not exists series_name text;
+alter table public.books add column if not exists series_number numeric(6,2);
+alter table public.books add column if not exists series_total integer;
 
 alter table public.books drop constraint if exists books_status_check;
 alter table public.books add constraint books_status_check
@@ -505,14 +509,19 @@ begin
            publisher = coalesce(nullif(publisher, ''), b.publisher),
            published_year = coalesce(nullif(published_year, ''), b.published_year),
            spine_color = coalesce(spine_color, b.spine_color),
-           purchase_place = coalesce(nullif(purchase_place, ''), nullif(b.purchase_place, ''))
+           purchase_place = coalesce(nullif(purchase_place, ''), nullif(b.purchase_place, '')),
+           series_name = coalesce(nullif(series_name, ''), nullif(b.series_name, '')),
+           series_number = coalesce(series_number, b.series_number),
+           series_total = coalesce(series_total, b.series_total)
      where id = mine.id;
     new_id := mine.id;
   else
     insert into public.books (user_id, title, authors, isbn, cover_url, synopsis, categories, status, format, pages, current_page,
-                              publisher, published_year, spine_color, purchase_place, shelf_order, loan_id)
+                              publisher, published_year, spine_color, purchase_place, series_name, series_number, series_total,
+                              shelf_order, loan_id)
     values (me, b.title, b.authors, b.isbn, b.cover_url, b.synopsis, b.categories, 'quero_ler', b.format, b.pages, 0,
             b.publisher, b.published_year, b.spine_color, nullif(b.purchase_place, ''),
+            nullif(b.series_name, ''), b.series_number, b.series_total,
             (select coalesce(max(shelf_order), 0) + 1 from public.books where user_id = me), l.id)
     returning id into new_id;
   end if;
@@ -689,7 +698,10 @@ begin
          publisher = coalesce(nullif(c.publisher, ''), nullif(new.publisher, '')),
          published_year = coalesce(nullif(c.published_year, ''), nullif(new.published_year, '')),
          spine_color = coalesce(c.spine_color, new.spine_color),
-         purchase_place = coalesce(nullif(c.purchase_place, ''), nullif(new.purchase_place, ''))
+         purchase_place = coalesce(nullif(c.purchase_place, ''), nullif(new.purchase_place, '')),
+         series_name = coalesce(nullif(c.series_name, ''), nullif(new.series_name, '')),
+         series_number = coalesce(c.series_number, new.series_number),
+         series_total = coalesce(c.series_total, new.series_total)
     from public.loans l
    where l.owner_book_id = new.id
      and l.owner_id = new.user_id
@@ -705,6 +717,9 @@ begin
        or (nullif(c.published_year, '') is null and nullif(new.published_year, '') is not null)
        or (c.spine_color is null and new.spine_color is not null)
        or (nullif(c.purchase_place, '') is null and nullif(new.purchase_place, '') is not null)
+       or (nullif(c.series_name, '') is null and nullif(new.series_name, '') is not null)
+       or (c.series_number is null and new.series_number is not null)
+       or (c.series_total is null and new.series_total is not null)
      );
 
   -- a capa guardada no empréstimo, para o convite e os avisos
@@ -721,7 +736,8 @@ revoke all on function public.share_book_details() from public, anon, authentica
 
 drop trigger if exists books_share_details on public.books;
 create trigger books_share_details
-  after update of cover_url, synopsis, categories, pages, isbn, publisher, published_year, spine_color, purchase_place on public.books
+  after update of cover_url, synopsis, categories, pages, isbn, publisher, published_year, spine_color, purchase_place,
+                  series_name, series_number, series_total on public.books
   for each row execute function public.share_book_details();
 
 -- =====================================================================
@@ -822,3 +838,35 @@ create policy "covers_own_update" on storage.objects for update to authenticated
 drop policy if exists "covers_own_delete" on storage.objects;
 create policy "covers_own_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'covers' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- =====================================================================
+-- Versão 1.9: séries e sagas
+--
+-- Cada livro pode dizer de qual série é (series_name), o número dele na
+-- série (series_number, aceita frações como 0,5 para contos e prelúdios)
+-- e quantos volumes a série tem (series_total, opcional, igual em todos
+-- os livros da mesma série). Livros com o mesmo nome de série, sem
+-- diferença de maiúsculas e acentos, formam a série.
+-- As colunas são criadas no começo do script (seção de Livros). Série,
+-- número e total também vão para a cópia de quem pegou o livro emprestado
+-- (funções accept_loan e share_book_details, acima).
+-- =====================================================================
+alter table public.books drop constraint if exists books_series_number_check;
+alter table public.books add constraint books_series_number_check
+  check (series_number is null or (series_number >= 0 and series_number < 10000));
+alter table public.books drop constraint if exists books_series_total_check;
+alter table public.books add constraint books_series_total_check
+  check (series_total is null or (series_total between 1 and 500));
+create index if not exists books_user_series_idx on public.books (user_id, lower(series_name)) where series_name is not null;
+
+-- cópias de empréstimos já aceitos recebem a série do livro do dono, só onde está vazio
+update public.books c
+   set series_name = coalesce(nullif(c.series_name, ''), o.series_name),
+       series_number = coalesce(c.series_number, o.series_number),
+       series_total = coalesce(c.series_total, o.series_total)
+  from public.loans l
+  join public.books o on o.id = l.owner_book_id
+ where l.borrower_book_id = c.id
+   and l.status in ('ativo', 'devolvendo', 'devolvido')
+   and nullif(o.series_name, '') is not null
+   and (nullif(c.series_name, '') is null or c.series_number is null or c.series_total is null);

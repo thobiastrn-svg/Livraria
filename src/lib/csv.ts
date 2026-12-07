@@ -1,8 +1,10 @@
+import { numLabel, parseNum } from './series'
 import { emptyBook, FORMAT_LABEL, STATUS_LABEL, type Book, type BookInput, type Format, type Status } from './types'
 
 const HEADERS = [
   'Título', 'Autores', 'ISBN', 'Status', 'Formato', 'Páginas', 'Página atual', 'Nota',
   'Início', 'Término', 'Categorias', 'Editora', 'Ano', 'Onde comprei', 'Emprestado para', 'Capa', 'Sinopse',
+  'Série', 'Nº na série', 'Volumes da série',
 ]
 
 function cell(v: unknown): string {
@@ -15,6 +17,7 @@ export function booksToCsv(books: Book[]): string {
     b.title, b.authors, b.isbn, STATUS_LABEL[b.status], FORMAT_LABEL[b.format], b.pages, b.current_page, b.rating,
     b.start_date, b.end_date, b.categories.join(', '), b.publisher, b.published_year, b.purchase_place, b.loaned_to,
     b.cover_url, b.synopsis,
+    b.series_name, numLabel(b.series_number), b.series_total,
   ].map(cell).join(';'))
   return '﻿' + [HEADERS.join(';'), ...rows].join('\r\n')
 }
@@ -67,6 +70,9 @@ const COLUMN_ALIASES: Record<string, string[]> = {
   loaned_to: ['emprestado para'],
   cover_url: ['capa', 'cover'],
   synopsis: ['sinopse', 'descricao', 'description'],
+  series_name: ['serie', 'saga', 'series', 'colecao'],
+  series_number: ['no na serie', 'nº na serie', 'numero na serie', 'volume', 'series number', 'vol.'],
+  series_total: ['volumes da serie', 'total de volumes'],
 }
 
 function mapStatus(raw: string): Status {
@@ -148,6 +154,11 @@ export function csvToBooks(text: string): ImportResult {
       loaned_to: get(row, 'loaned_to') || null,
       cover_url: get(row, 'cover_url'),
       synopsis: get(row, 'synopsis'),
+      ...(get(row, 'series_name') ? {
+        series_name: get(row, 'series_name'),
+        series_number: parseNum(get(row, 'series_number')),
+        series_total: parseInt(get(row, 'series_total'), 10) > 0 ? Math.min(500, parseInt(get(row, 'series_total'), 10)) : null,
+      } : {}),
     })
   }
   return { books, skipped }

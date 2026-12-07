@@ -8,6 +8,8 @@ import { ColophonSheet } from '../components/ColophonSheet'
 import { ProgressSheet } from '../components/ProgressSheet'
 import { ReadingDiary } from '../components/ReadingDiary'
 import { BorrowedRibbon, LendPanel, OwnerLoanCard } from '../components/Loans'
+import { NextVolumeSheet, SeriesCard, SeriesLink, useSeriesOf } from '../components/SeriesParts'
+import { numLabel } from '../lib/series'
 import { Empty, Fleuron, IconButton, SectionHead, Skeleton } from '../components/ui'
 import { flyCover, motionLevel } from '../lib/motion'
 import { borrowedLoanOf } from '../lib/loans'
@@ -137,6 +139,18 @@ export function BookDetail() {
   const [sheet, setSheet] = useState<'progress' | 'colophon' | null>(null)
   const heroRef = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => { if (heroRef.current) flyCover(heroRef.current) }, [book?.id])
+  const series = useSeriesOf(book)
+  // closing a book of a series here: once the stamp has come down, the next volume
+  const [nextOpen, setNextOpen] = useState(false)
+  const wasStatus = useRef(book?.status)
+  useEffect(() => {
+    const before = wasStatus.current
+    wasStatus.current = book?.status
+    if (!series || book?.status !== 'lido' || !before || before === 'lido') return
+    const t = window.setTimeout(() => setNextOpen(true), 2500)
+    return () => window.clearTimeout(t)
+  }, [book?.status, series])
+  useEffect(() => { wasStatus.current = book?.status; setNextOpen(false) }, [book?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!book) {
     return (
@@ -179,6 +193,7 @@ export function BookDetail() {
         <div className="text-center">
           <h1 className="font-serif text-[26px] font-normal leading-[1.15]">{book.title}</h1>
           {meta && <p className="mt-1 text-sm text-muted">{meta}</p>}
+          {series && <SeriesLink book={book} series={series} />}
         </div>
       </div>
 
@@ -203,6 +218,9 @@ export function BookDetail() {
       <OwnerLoanCard book={book} />
 
       <ReadingProgress book={book} onClose={() => setSheet('colophon')} />
+
+      {series && <SeriesCard book={book} series={series} />}
+      {series && nextOpen && <NextVolumeSheet book={book} series={series} onClose={() => setNextOpen(false)} />}
 
       {(book.status === 'lendo' || book.status === 'abandonado' || book.status === 'quero_ler') && !(book.pages && book.current_page >= book.pages) && (
         <button
@@ -266,6 +284,7 @@ export function BookDetail() {
           <dl className="mt-2">
             {([
               ['Formato', FORMAT_LABEL[book.format]],
+              ...(series ? [['Série', `${series.name}${book.series_number != null ? `, livro ${numLabel(book.series_number)}${series.total ? ` de ${series.total}` : ''}` : ''}`] as [string, string]] : []),
               ['Páginas', book.pages ?? '—'],
               ['Início da leitura', book.start_date ? fmtDate(book.start_date) : '—'],
               ['Término', book.end_date ? fmtDate(book.end_date) : '—'],

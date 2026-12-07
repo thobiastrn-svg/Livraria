@@ -10,6 +10,7 @@ import { NotesEditor } from '../components/NotesEditor'
 import { BackHeader, Empty, IconButton, PageTitle, SearchField } from '../components/ui'
 import { looksLikeIsbn, searchBooks, type FoundBook } from '../lib/googleBooks'
 import { emptyBook, type Book, type BookInput } from '../lib/types'
+import { numLabel, parseNum } from '../lib/series'
 
 function fromFound(f: FoundBook): BookInput {
   return {
@@ -32,7 +33,10 @@ export function AddBook() {
   const { books, addBook, toggleShelf } = useData()
   const navigate = useNavigate()
   const toast = useToast()
-  const [query, setQuery] = useState('')
+  // coming from a series ("Adicionar o livro 4"): the book joins it, and the search starts with its name
+  const [params] = useSearchParams()
+  const joining = params.get('serie') ? { series_name: params.get('serie'), series_number: parseNum(params.get('n') ?? '') } : null
+  const [query, setQuery] = useState(params.get('busca') ?? '')
   const [results, setResults] = useState<FoundBook[]>([])
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
@@ -94,14 +98,14 @@ export function AddBook() {
       <>
         <BackHeader title={picked.title ? 'Confirmar livro' : 'Novo livro'} right={null} />
         <button type="button" onClick={() => setPicked(null)} className="text-sm font-semibold text-accent">Trocar livro</button>
-        <BookForm initial={picked} submitLabel="Adicionar à estante" onSubmit={save} />
+        <BookForm initial={joining ? { ...picked, ...joining } : picked} submitLabel="Adicionar à estante" onSubmit={save} suggestSeries={!joining} />
       </>
     )
   }
 
   return (
     <>
-      <PageTitle title="Adicionar livro" subtitle="Busque e os dados vêm prontos" />
+      <PageTitle title="Adicionar livro" subtitle={joining ? `Livro ${joining.series_number != null ? numLabel(joining.series_number) + ' ' : ''}de ${joining.series_name}` : 'Busque e os dados vêm prontos'} />
       <div className="mt-4 flex gap-2">
         <SearchField value={query} onChange={setQuery} placeholder="Título, autor ou ISBN" label="Buscar livro" autoFocus onEnter={() => run(query)} />
         <IconButton icon="scan" label="Ler código de barras com a câmera" solid onClick={() => setScanning(true)} />
