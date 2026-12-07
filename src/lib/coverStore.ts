@@ -72,7 +72,7 @@ async function encode(canvas: HTMLCanvasElement) {
 }
 
 /** Trims white borders and scales down to 600 × 900 at most. */
-export async function prepareImage(source: Blob | HTMLCanvasElement, trim = true) {
+export async function prepareImage(source: Blob | HTMLCanvasElement, trim = true, max = { w: MAX_W, h: MAX_H }) {
   let canvas: HTMLCanvasElement
   let box: { x: number; y: number; w: number; h: number }
   if (source instanceof HTMLCanvasElement) {
@@ -87,7 +87,7 @@ export async function prepareImage(source: Blob | HTMLCanvasElement, trim = true
     bmp.close?.()
     box = trim ? contentBox(ctx, canvas.width, canvas.height) : { x: 0, y: 0, w: canvas.width, h: canvas.height }
   }
-  const k = Math.min(1, MAX_W / box.w, MAX_H / box.h)
+  const k = Math.min(1, max.w / box.w, max.h / box.h)
   const out = document.createElement('canvas')
   out.width = Math.max(1, Math.round(box.w * k)); out.height = Math.max(1, Math.round(box.h * k))
   const octx = out.getContext('2d')!
@@ -109,4 +109,23 @@ export async function upload(userId: string, prepared: { blob: Blob; ext: string
 export async function keepCopy(userId: string, url: string): Promise<KeptCover> {
   const blob = await download(url)
   return upload(userId, await prepareImage(blob))
+}
+
+/**
+ * Opens a cover for the editor: the first address that loads, trimmed of white borders, at a size big enough to crop from.
+ * Covers the app keeps come straight from storage; any other address goes through the cover-fetch function.
+ */
+export async function openForEdit(urls: (string | null | undefined)[]): Promise<string> {
+  for (const url of urls) {
+    if (!url) continue
+    try {
+      const blob = isStored(url) ? await fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.blob() }) : await download(url)
+      if (!blob.type.startsWith('image/')) continue
+      const ready = await prepareImage(blob, true, { w: 1800, h: 1800 })
+      return URL.createObjectURL(ready.blob)
+    } catch (e) {
+      console.warn('cover edit', url, e)
+    }
+  }
+  throw new Error('nenhuma imagem abriu')
 }

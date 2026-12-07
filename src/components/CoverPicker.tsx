@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { coverCandidates, type CoverOption } from '../lib/googleBooks'
 import { cleanCoverUrl } from '../lib/covers'
-import { SMALL_COVER, prepareImage, upload } from '../lib/coverStore'
+import { SMALL_COVER, isStored, openForEdit, prepareImage, upload } from '../lib/coverStore'
 import { Sheet } from './Sheet'
 
 export interface PickedCover {
@@ -11,29 +11,55 @@ export interface PickedCover {
   /** Size, when known (a photo you took, already kept by the app). */
   w?: number
   h?: number
-  /** The app already keeps this one (a photo): nothing left to copy. */
+  /** The app already keeps this one (a photo or an adjusted cover): nothing left to copy. */
   kept?: boolean
+  /** For an adjusted cover: the address it was cut from, so it can be adjusted again later. */
+  original?: string | null
+}
+
+/** The book fields to save for a cover picked here. */
+export function coverPatch(c: PickedCover, prevOriginal: string | null | undefined) {
+  return {
+    cover_url: c.url,
+    cover_w: c.kept ? c.w ?? null : null,
+    cover_h: c.kept ? c.h ?? null : null,
+    cover_original: c.original !== undefined ? c.original : c.kept ? null : prevOriginal ?? null,
+    cover_fail_at: null,
+  }
+}
+
+/** Where to open a book's cover from for "Ajustar foto": its original address first, then the copy the app keeps. */
+export function editSources(b: { cover_url?: string | null; cover_original?: string | null }) {
+  return [b.cover_original, b.cover_url].filter((u, i, a): u is string => !!u && a.indexOf(u) === i)
 }
 
 interface BookLike { title: string; authors?: string | null; isbn?: string | null; cover_url?: string | null }
 
 type Size = { w: number; h: number } | 'fail'
 
-/** "Escolher capa": covers from the sources with their sizes, a photo of your own copy, or an address. */
-export function CoverPicker({ book, open, onClose, onPick }: { book: BookLike; open: boolean; onClose: () => void; onPick: (c: PickedCover) => void | Promise<void> }) {
+type Edit = { src: string; original: string | null; label: string }
+
+/**
+ * "Escolher capa": covers from the sources with their sizes, a photo of your own copy, or an address.
+ * Any of them can be adjusted (cropped, zoomed, turned) before it is used; with `editFrom` the sheet opens straight in the editor.
+ */
+export function CoverPicker({ book, open, onClose, onPick, editFrom }: { book: BookLike; open: boolean; onClose: () => void; onPick: (c: PickedCover) => void | Promise<void>; editFrom?: string[] }) {
   const [options, setOptions] = useState<CoverOption[] | null>(null)
   const [sizes, setSizes] = useState<Record<string, Size>>({})
   const [sel, setSel] = useState<string | null>(null)
-  const [photo, setPhoto] = useState<string | null>(null)
+  const [edit, setEdit] = useState<Edit | null>(null)
+  const [opening, setOpening] = useState(false)
   const [paste, setPaste] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const toast = useToast()
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
-    setOptions(null); setSel(null); setPhoto(null); setPaste(null); setSizes({})
+    setOptions(null); setSel(null); setEdit(null); setPaste(null); setSizes({})
     let alive = true
+    if (editFrom?.length) void adjust(editFrom, () => alive)
     void coverCandidates(book).then((o) => { if (alive) setOptions(o) }).catch(() => { if (alive) setOptions([]) })
     return () => { alive = false }
     // a new search only when the sheet opens
@@ -53,18 +79,32 @@ export function CoverPicker({ book, open, onClose, onPick }: { book: BookLike; o
   const shown = (options ?? []).filter((o) => sizes[o.url] && sizes[o.url] !== 'fail')
   const loading = options === null || (options.length > 0 && Object.keys(sizes).length < options.length)
 
-  const fromFile = (f: File | undefined) => { if (f) setPhoto(URL.createObjectURL(f)) }
-  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo) }, [photo])
+  const fromFile = (f: File | undefined) => { if (f) setEdit({ src: URL.createObjectURL(f), original: null, label: 'Foto da sua edição' }) }
+  useEffect(() => () => { if (edit) URL.revokeObjectURL(edit.src) }, [edit])
+
+  // a cover from an address, opened in the editor
+  async function adjust(urls: string[], alive: () => boolean = () => true) {
+    setOpening(true)
+    try {
+      const src = await openForEdit(urls)
+      if (!alive()) { URL.revokeObjectURL(src); return }
+      setEdit({ src, original: urls.find((u) => !isStored(u)) ?? null, label: 'Capa do livro' })
+    } catch {
+      if (alive()) toast('Não deu para abrir essa imagem. Escolha outra ou tire uma foto.')
+    } finally {
+      if (alive()) setOpening(false)
+    }
+  }
 
   const use = async (c: PickedCover) => {
     setBusy(true)
     try { await onPick(c); onClose() } finally { setBusy(false) }
   }
 
-  if (photo) {
+  if (edit) {
     return (
-      <Sheet open={open} onClose={onClose} eyebrow="Foto da sua edição" title="Ajustar a foto">
-        <PhotoCrop src={photo} busy={busy} onCancel={() => setPhoto(null)} onDone={(c) => use(c)} setBusy={setBusy} />
+      <Sheet open={open} onClose={onClose} eyebrow={edit.label} title="Ajustar foto">
+        <PhotoCrop src={edit.src} busy={busy} onCancel={() => setEdit(null)} onDone={(c) => use({ ...c, original: edit.original })} setBusy={setBusy} />
       </Sheet>
     )
   }
@@ -72,14 +112,15 @@ export function CoverPicker({ book, open, onClose, onPick }: { book: BookLike; o
   return (
     <Sheet open={open} onClose={onClose} eyebrow={book.title} title="Escolher capa">
       <p className="mt-1 text-sm text-muted" aria-live="polite">
-        {loading ? 'Procurando capas nas fontes…' : shown.length ? `${shown.length} ${shown.length === 1 ? 'opção' : 'opções'} encontradas` : 'Nenhuma capa encontrada nas fontes. Tire uma foto ou cole um endereço.'}
+        {opening ? 'Abrindo a imagem para ajustar…' : loading ? 'Procurando capas nas fontes…' : shown.length ? `${shown.length} ${shown.length === 1 ? 'opção' : 'opções'} encontradas` : 'Nenhuma capa encontrada nas fontes. Tire uma foto ou cole um endereço.'}
       </p>
       <div className="mt-3 grid grid-cols-3 gap-x-2.5 gap-y-3">
         {shown.map((o) => {
           const s = sizes[o.url] as { w: number; h: number }
           const small = s.w < SMALL_COVER
           return (
-            <button key={o.url} type="button" onClick={() => setSel(o.url)} aria-pressed={sel === o.url} className="text-center">
+            <div key={o.url} className="text-center">
+            <button type="button" onClick={() => setSel(o.url)} aria-pressed={sel === o.url} className="block w-full text-center">
               <span className={`relative block aspect-[2/3] overflow-hidden rounded-[3px_7px_7px_3px] bg-surface2 shadow-sm ${sel === o.url ? 'outline outline-[3px] outline-offset-2 outline-accent' : ''}`}>
                 <img src={o.url} alt="" referrerPolicy="no-referrer" className={`absolute inset-0 h-full w-full object-cover ${small ? 'blur-[0.6px]' : ''}`} />
               </span>
@@ -91,6 +132,8 @@ export function CoverPicker({ book, open, onClose, onPick }: { book: BookLike; o
                 {small ? 'pequena' : s.w >= 600 ? 'grande' : 'boa'}
               </span>
             </button>
+            <button type="button" disabled={opening} onClick={() => void adjust([o.url])} className="mt-0.5 h-8 px-2 text-[12px] font-semibold text-accent disabled:opacity-40">Ajustar</button>
+            </div>
           )
         })}
         {loading && Array.from({ length: shown.length ? 0 : 6 }, (_, i) => <span key={i} className="aspect-[2/3] animate-pulse rounded-md bg-surface2" />)}
@@ -113,6 +156,7 @@ export function CoverPicker({ book, open, onClose, onPick }: { book: BookLike; o
       {paste !== null && (
         <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); const u = cleanCoverUrl(paste); if (u && /^https?:\/\//.test(u)) void use({ url: u }) }}>
           <input data-autofocus className="field flex-1" inputMode="url" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="https://… endereço da imagem" aria-label="Endereço da imagem da capa" />
+          <button type="button" disabled={!/^https?:\/\//.test(paste.trim()) || opening} onClick={() => void adjust([cleanCoverUrl(paste)].filter((u): u is string => !!u))} className="h-12 rounded-full border border-line-strong px-3.5 font-semibold disabled:opacity-40">Ajustar</button>
           <button type="submit" disabled={!/^https?:\/\//.test(paste.trim())} className="h-12 rounded-full bg-accent px-4 font-semibold text-on-accent disabled:opacity-40">Usar</button>
         </form>
       )}
@@ -204,11 +248,11 @@ function PhotoCrop({ src, busy, setBusy, onCancel, onDone }: { src: string; busy
       <input type="range" min={100} max={300} value={zoom} onChange={(e) => setZoom(+e.target.value)} className="w-full accent-[var(--accent)]" aria-label="Zoom" />
       <label className="mt-2 flex justify-between text-sm text-muted">Girar <span>{rot > 0 ? '+' : ''}{rot}°</span></label>
       <input type="range" min={-15} max={15} value={rot} onChange={(e) => setRot(+e.target.value)} className="w-full accent-[var(--accent)]" aria-label="Girar" />
-      <p className="mt-1 text-[12.5px] text-muted">Arraste a foto para centralizar a capa na moldura.</p>
+      <p className="mt-1 text-[12.5px] text-muted">Arraste a imagem para enquadrar a capa na moldura.</p>
       <div className="mt-4 flex gap-2">
         <button type="button" onClick={onCancel} className="flex h-12 flex-1 items-center justify-center rounded-full border border-line-strong font-semibold">Voltar</button>
         <button type="button" disabled={!img || busy} onClick={() => void keep()} className="flex h-12 flex-1 items-center justify-center rounded-full bg-accent font-semibold text-on-accent disabled:opacity-40">
-          {busy ? 'Guardando…' : 'Usar esta foto'}
+          {busy ? 'Guardando…' : 'Usar esta capa'}
         </button>
       </div>
     </div>

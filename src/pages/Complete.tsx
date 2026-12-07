@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
-import { CoverPicker } from '../components/CoverPicker'
+import { CoverPicker, coverPatch, editSources } from '../components/CoverPicker'
 import { SMALL_COVER, isStored, isThumbnailHost } from '../lib/coverStore'
 import { BackHeader, Fleuron, SectionHead } from '../components/ui'
 import { today } from '../lib/dates'
@@ -80,13 +80,16 @@ function coverIssue(b: Book): { why: string; strong: boolean } | null {
   if (isThumbnailHost(b.cover_url) || isThumbnailHost(b.cover_original)) return { why: `Pequena${b.cover_w ? ` · ${b.cover_w} px` : ''} (Google Imagens)`, strong: true }
   if (b.cover_w && b.cover_w < SMALL_COVER) return { why: `Pequena · ${b.cover_w} px`, strong: true }
   if (b.cover_fail_at && !isStored(b.cover_url)) return { why: 'A imagem não pôde ser copiada (pode ter saído do ar)', strong: true }
+  // far from a book's 2:3 shape (a box set, a photo with room around it): the frame cuts part of it
+  if (b.cover_w && b.cover_h && Math.abs(b.cover_w / b.cover_h / (2 / 3) - 1) > 0.12) return { why: 'Fora do formato de livro', strong: false }
   return null
 }
 
 function CoverRow({ book, why, strong }: { book: Book; why: string; strong: boolean }) {
   const { updateBook } = useData()
   const toast = useToast()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<false | 'choose' | 'adjust'>(false)
+  const canAdjust = !!book.cover_url && !isThumbnailHost(book.cover_url)
   return (
     <li className="flex items-center gap-3 border-b border-line py-3">
       <Link to={`/livro/${book.id}`} className="flex-none" aria-label={book.title}>
@@ -96,14 +99,16 @@ function CoverRow({ book, why, strong }: { book: Book; why: string; strong: bool
         <p className="truncate font-serif text-[16px] leading-tight">{book.title}</p>
         <p className={`truncate text-xs ${strong ? 'text-seal' : 'text-muted'}`}>{why}</p>
       </div>
-      <button type="button" onClick={() => setOpen(true)} className="h-10 flex-none rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent">Trocar</button>
+      {canAdjust && <button type="button" onClick={() => setOpen('adjust')} className="h-10 flex-none rounded-full border border-line-strong px-3 text-sm font-semibold">Ajustar</button>}
+      <button type="button" onClick={() => setOpen('choose')} className="h-10 flex-none rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent">Trocar</button>
       <CoverPicker
         book={book}
-        open={open}
+        open={!!open}
+        editFrom={open === 'adjust' ? editSources(book) : undefined}
         onClose={() => setOpen(false)}
         onPick={async (c) => {
-          const saved = await updateBook(book.id, { cover_url: c.url, cover_w: c.kept ? c.w ?? null : null, cover_h: c.kept ? c.h ?? null : null, cover_original: c.kept ? null : book.cover_original ?? null, cover_fail_at: null })
-          if (saved) toast(`Capa de ${book.title} trocada`)
+          const saved = await updateBook(book.id, coverPatch(c, book.cover_original))
+          if (saved) toast(`Capa de ${book.title} ${open === 'adjust' ? 'ajustada' : 'trocada'}`)
         }}
       />
     </li>

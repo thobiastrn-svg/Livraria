@@ -3,7 +3,7 @@ import { useData } from '../context/DataContext'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, type BookInput } from '../lib/types'
 import { today } from '../lib/dates'
 import { Cover } from './Cover'
-import { CoverPicker } from './CoverPicker'
+import { CoverPicker, coverPatch, editSources } from './CoverPicker'
 import { Chip, Stars } from './ui'
 
 interface Props {
@@ -29,7 +29,7 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
   const [shelfIds, setShelfIds] = useState<string[]>(initialShelves)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [picker, setPicker] = useState(false)
+  const [picker, setPicker] = useState<false | 'choose' | 'adjust'>(false)
 
   const set = <K extends keyof BookInput>(k: K, v: BookInput[K]) => setB((prev) => ({ ...prev, [k]: v }))
   const num = (v: string) => (v === '' ? null : Math.max(0, parseInt(v, 10) || 0))
@@ -67,10 +67,15 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
     <>
     <form onSubmit={submit} className="mt-3" noValidate>
       <div className="flex gap-3.5">
-        <button type="button" onClick={() => setPicker(true)} aria-label="Escolher capa" className="flex-none self-start text-center">
-          <Cover title={b.title || 'Sem título'} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={88} />
-          <span className="mt-1.5 block text-[12px] font-semibold text-accent">Trocar capa</span>
-        </button>
+        <div className="flex-none self-start text-center">
+          <button type="button" onClick={() => setPicker('choose')} aria-label="Escolher capa" className="block text-center">
+            <Cover title={b.title || 'Sem título'} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={88} />
+            <span className="mt-1.5 block text-[12px] font-semibold text-accent">Trocar capa</span>
+          </button>
+          {b.cover_url && (
+            <button type="button" onClick={() => setPicker('adjust')} className="mt-0.5 h-8 text-[12px] font-semibold text-accent">Ajustar foto</button>
+          )}
+        </div>
         <div className="grid flex-1 content-start gap-2.5">
           <Field label="Título *">
             <input className="field" value={b.title} onChange={(e) => set('title', e.target.value)} required autoComplete="off" />
@@ -198,9 +203,10 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit }
     </form>
       <CoverPicker
         book={b}
-        open={picker}
+        open={!!picker}
+        editFrom={picker === 'adjust' ? editSources(b) : undefined}
         onClose={() => setPicker(false)}
-        onPick={(c) => setB((prev) => ({ ...prev, cover_url: c.url, cover_w: c.kept ? c.w ?? null : null, cover_h: c.kept ? c.h ?? null : null, cover_original: c.kept ? null : prev.cover_original ?? null, cover_fail_at: null }))}
+        onPick={(c) => setB((prev) => ({ ...prev, ...coverPatch(c, prev.cover_original) }))}
       />
     </>
   )
