@@ -243,8 +243,17 @@
 
 .line-clamp-4 { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 
-.toast-enter { animation: toast-in .25s ease-out; }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* notices hang from the top like a ribbon */
+.toast-ribbon { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); z-index: 50; width: max-content; max-width: calc(100% - 40px); transform: translateX(-50%); transform-origin: 50% -60px;
+  pointer-events: none; padding: 9px 28px 11px; background: var(--seal); color: var(--bg); text-align: center; font-size: 14px; font-weight: 500; line-height: 1.3;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 50%, 100% 100%, 0 100%, 13px 50%);
+  animation: rib-drop .7s cubic-bezier(.3, 1.4, .5, 1) both, rib-hang 2.6s .7s ease-in-out infinite; }
+.toast-ribbon::before { content: ""; position: absolute; inset: 3px 15px; border-top: 1px dashed color-mix(in srgb, var(--bg) 45%, transparent); border-bottom: 1px dashed color-mix(in srgb, var(--bg) 45%, transparent); pointer-events: none; }
+.toast-ribbon > span { position: relative; }
+.toast-ribbon.out { animation: rib-up .4s ease-in both; }
+@keyframes rib-drop { from { transform: translate(-50%, -160%) rotate(-5deg); } 60% { transform: translate(-50%, 3px) rotate(2deg); } to { transform: translate(-50%, 0) rotate(0); } }
+@keyframes rib-hang { 0%, 100% { transform: translate(-50%, 0) rotate(0); } 30% { transform: translate(-50%, 0) rotate(1.2deg); } 70% { transform: translate(-50%, 0) rotate(-1deg); } }
+@keyframes rib-up { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -170%) rotate(3deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -306,15 +315,16 @@ details[open] > summary::after { content: "−"; }
 @keyframes pt-turn { from { transform: rotateY(0); } to { transform: rotateY(-180deg); } }
 @keyframes pt-ribbon { 0% { transform: rotate(0); } 45% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } 100% { transform: rotate(0); } }
 
-/* the finished book's spine slides down onto the shelf */
-.cb-shelf { position: relative; width: 220px; height: 130px; margin: 0 auto; }
-.cb-books { position: absolute; left: 30px; bottom: 9px; display: flex; align-items: flex-end; gap: 3px; }
-.cb-books > i { display: block; border-radius: 2px 2px 0 0; }
-.cb-new { width: 26px; height: 104px; display: flex !important; align-items: center; justify-content: center; overflow: hidden; color: #f4eee3; box-shadow: inset 3px 0 0 rgba(0,0,0,.18); animation: cb-slide 1s .2s cubic-bezier(.3, 1.35, .5, 1) both; }
-.cb-new b { writing-mode: vertical-rl; font: 600 9px var(--font-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 92px; }
-.cb-plank { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; border-radius: 1px; background: var(--wood); }
-.cb-fim { position: absolute; right: 2px; top: 0; font: italic 400 24px var(--font-serif); color: var(--seal); animation: cel-pop .6s 1s ease-out both; }
-@keyframes cb-slide { from { transform: translateY(-150px); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
+/* the finished book gets a "LIDO" stamp */
+.stamp-card { animation: stamp-shake .35s .62s ease-out both; }
+.stamp { display: grid; width: max-content; padding: 8px 22px 6px; border: 3px double var(--seal); border-radius: 8px; color: var(--seal); transform: rotate(-9deg); animation: stamp-hit .55s .25s cubic-bezier(.5, 0, .7, 1.2) both;
+  -webkit-mask-image: radial-gradient(circle at 30% 40%, #000 60%, rgba(0,0,0,.75) 61%, #000 75%), repeating-linear-gradient(115deg, #000 0 7px, rgba(0,0,0,.82) 7px 9px);
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
+.stamp b { font: 600 40px/1 var(--font-serif); letter-spacing: .2em; text-transform: uppercase; padding-left: .2em; }
+.stamp small { font: 600 11px/1.6 var(--font-sans); letter-spacing: .25em; }
+.stamp-bit { animation-delay: .62s; }
+@keyframes stamp-hit { 0% { transform: rotate(-20deg) scale(2.6); opacity: 0; } 70% { transform: rotate(-9deg) scale(.94); opacity: 1; } 100% { transform: rotate(-9deg) scale(1); opacity: 1; } }
+@keyframes stamp-shake { 0% { transform: none; } 30% { transform: translate(1px, 3px); } 60% { transform: translate(-1px, -1px); } 100% { transform: none; } }
 @keyframes cel-pop { from { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } to { transform: none; opacity: 1; } }
 
 /* goal reached: paper scraps and fleurons over the ex libris */
@@ -403,3 +413,86 @@ details[open] > summary::after { content: "−"; }
 .ap-ow .ld { transform-box: fill-box; transform-origin: 50% 0; transform: scaleY(0); }
 :root[data-vivos="desligado"] .ap-layer { display: none; }
 @media (prefers-reduced-motion: reduce) { .ap-layer { display: none; } }
+
+/* ---------- Movement of the screens and of each page ---------- */
+/* a tab further right: the old page turns away over the new one */
+.leaf-turn { position: fixed; inset: 0; z-index: 35; pointer-events: none; background: var(--bg); transform-origin: left center; overflow: hidden; }
+.leaf-turn *, .leaf-turn *::before, .leaf-turn *::after { animation: none !important; transition: none !important; }
+
+/* blocks further down rise when the scroll reaches them */
+[data-rv-state="wait"] { opacity: 0; transform: translateY(22px); }
+[data-rv-state="in"] { transition: opacity .55s ease-out, transform .55s cubic-bezier(.2, .8, .2, 1); }
+
+/* loading: the shapes of what is coming, light passing over them */
+.skel { background: linear-gradient(100deg, var(--surface2) 30%, color-mix(in srgb, var(--surface2) 55%, var(--surface)) 50%, var(--surface2) 70%) var(--surface2); background-size: 250% 100%; animation: skel 1.4s linear infinite; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+/* bottom bar: the icon of the new tab hops; the "+" turns into × and fans out */
+.mv-hop { display: block; animation: hop .45s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes hop { 0% { transform: none; } 40% { transform: translateY(-6px) scale(1.08); } 100% { transform: none; } }
+.qa-plus { display: grid; transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+.qa-plus.open { transform: rotate(135deg); }
+.qa-scrim { animation: fade-in .2s ease-out; }
+.qa-item { transform: translate(calc(-50% + var(--x)), calc(var(--y) - 30px)); }
+.mv-fan { animation: fan-out .38s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes fan-out { from { transform: translate(-50%, -6px) scale(.4); opacity: 0; } to { transform: translate(calc(-50% + var(--x)), calc(var(--y) - 30px)); opacity: 1; } }
+
+/* Ajustes and Estante: the dark pill slides to the chosen option */
+.seg-pill { transition: transform .34s cubic-bezier(.3, 1.25, .5, 1); }
+
+/* Início: spines fall onto the year's shelf, the next empty slot glows, the yearbook shines, the quote is inked */
+.mv-drop { animation: spine-drop .5s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes spine-drop { from { transform: translateY(-26px); opacity: 0; } to { transform: none; opacity: 1; } }
+.mv-next { animation: slot-glow 2.4s 1.2s ease-in-out infinite; }
+@keyframes slot-glow { 0%, 100% { border-color: var(--line-strong); box-shadow: none; } 50% { border-color: var(--gold); box-shadow: 0 0 6px color-mix(in srgb, var(--gold) 60%, transparent); } }
+.mv-shine::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--gold) 28%, transparent), transparent); transform: translateX(-120%) skewX(-18deg); animation: shine 5s 1s ease-in-out infinite; pointer-events: none; }
+@keyframes shine { 0% { transform: translateX(-120%) skewX(-18deg); } 22%, 100% { transform: translateX(260%) skewX(-18deg); } }
+.mv-nudge { display: grid; animation: nudge 5s 1.2s ease-in-out infinite; }
+@keyframes nudge { 0%, 12%, 100% { transform: none; } 6% { transform: translateX(5px); } }
+.ink-cap { float: left; font-family: var(--font-serif); font-style: normal; font-size: 2.6em; line-height: .85; margin: .09em .14em 0 0; color: var(--seal); }
+.mv-ink { animation: ink-in 1.2s .1s ease-out both; }
+@keyframes ink-in { 0% { opacity: 0; filter: blur(5px); transform: scale(1.3); color: var(--ink); } 55% { opacity: 1; filter: blur(.6px); } 100% { opacity: 1; filter: none; transform: none; color: var(--seal); } }
+.mv-reveal { -webkit-mask-image: linear-gradient(90deg, #000 44%, transparent 56%); mask-image: linear-gradient(90deg, #000 44%, transparent 56%); -webkit-mask-size: 260% 100%; mask-size: 260% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: ink-reveal 1.7s .3s ease-out both; }
+@keyframes ink-reveal { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+
+/* Livro: the marker with the pages read falls on the page block */
+.miolo-mark { position: absolute; top: -34px; transform: translateX(-50%); padding: 2px 7px 5px; background: var(--seal); color: var(--bg); font: 600 12px/1.2 var(--font-sans); white-space: nowrap; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); z-index: 2; }
+.mv-mark { animation: mark-fall 2.6s .5s cubic-bezier(.3, 1.3, .5, 1) both; }
+@keyframes mark-fall { 0% { transform: translate(-50%, -40px); opacity: 0; } 22% { transform: translate(-50%, 0); opacity: 1; } 80% { transform: translate(-50%, 0); opacity: 1; } 100% { transform: translate(-50%, -6px); opacity: 0; } }
+
+/* Notas: the margin line draws itself, a new note slides in, the fleuron sways */
+.note-margin::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--line-strong); transform-origin: top; }
+[data-rv-state="in"] .mv-margin::before { animation: line-draw .7s .1s ease-out both; }
+@keyframes line-draw { from { transform: scaleY(0); } }
+.mv-new { animation: note-in .6s cubic-bezier(.2, .8, .2, 1) both; }
+.mv-new .note-margin { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 16%, transparent), transparent 70%); animation: note-glow 3s .6s ease-out both; }
+@keyframes note-in { from { transform: translateX(40px); opacity: 0; } }
+@keyframes note-glow { to { background-color: transparent; background-size: 0 100%; } }
+.mv-sway { transform-origin: 50% 20%; animation: sway 4s ease-in-out infinite; }
+@keyframes sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+
+/* Números: bars grow one after the other, the best month stands out; the streak is a candle */
+[data-rv-state="in"] .mv-grow { transform-origin: bottom; animation: grow-y .6s cubic-bezier(.3, 1.2, .5, 1) both; }
+[data-rv-state="in"] .mv-best { animation-name: grow-y, best-pop; animation-duration: .6s, .5s; }
+[data-rv-state="in"] .mv-growx { transform-origin: left; animation: grow-x .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes best-pop { 50% { transform: scaleX(1.18); filter: brightness(1.15); } }
+.mv-flame { transform-origin: 13px 15px; animation: flame 1.6s ease-in-out infinite; }
+@keyframes flame { 0%, 100% { transform: scale(1, 1) rotate(-2deg); } 30% { transform: scale(.94, 1.08) rotate(2deg); } 60% { transform: scale(1.04, .95) rotate(-1deg); } }
+.candle-smoke { color: var(--faint); }
+.mv-smoke { opacity: 0; animation: smoke 2.6s ease-out infinite; }
+@keyframes smoke { 0% { opacity: 0; transform: translateY(2px); } 30% { opacity: .7; } 100% { opacity: 0; transform: translateY(-6px) scaleX(1.4); } }
+
+/* "Itens vivos": discreto keeps the gestures, drops what moves on its own; desligado stops everything */
+:root[data-vivos="discreto"] :is(.mv-nudge, .mv-next, .mv-sway, .mv-flame, .mv-smoke, .toast-ribbon) { animation-iteration-count: 1; }
+:root[data-vivos="discreto"] .mv-shine::after { display: none; }
+:root[data-vivos="desligado"] [class*="mv-"], :root[data-vivos="desligado"] [class*="mv-"]::before, :root[data-vivos="desligado"] [class*="mv-"]::after { animation: none !important; }
+:root[data-vivos="desligado"] .mv-shine::after { display: none; }
+:root[data-vivos="desligado"] .mv-smoke { opacity: .5; }
+:root[data-vivos="desligado"] :is(.seg-pill, .qa-plus) { transition: none; }
+:root[data-vivos="desligado"] .toast-ribbon { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mv-shine::after { display: none; }
+  .mv-smoke { opacity: .5; }
+}

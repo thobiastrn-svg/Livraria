@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { onCelebrate, type Celebration } from '../lib/celebrate'
 
 const DURATION: Record<Celebration['kind'], number> = { page: 1500, close: 2300, goal: 3400 }
-const SPINES: [number, number, string][] = [[20, 84, '#2F4F6B'], [16, 96, '#7A3B2E'], [24, 78, '#4E3A5E'], [18, 92, '#2E5A44']]
 const SCRAPS = ['#F4EEE3', '#EAE1D1', '#B08A3E', '#8C2F2B', '#1F4D3A']
 
 function PageTurn({ c }: { c: Extract<Celebration, { kind: 'page' }> }) {
@@ -21,18 +20,29 @@ function PageTurn({ c }: { c: Extract<Celebration, { kind: 'page' }> }) {
   )
 }
 
-function CloseBook({ c }: { c: Extract<Celebration, { kind: 'close' }> }) {
+/** The book is closed: a "LIDO" stamp comes down on the card and scraps of paper fly. */
+function Stamp({ c }: { c: Extract<Celebration, { kind: 'close' }> }) {
+  const bits = useRef(Array.from({ length: 16 }, (_, i) => ({
+    dx: Math.round(Math.cos(i * 2.1) * (80 + (i * 41) % 70)),
+    dy: Math.round(Math.sin(i * 2.1) * (60 + (i * 29) % 70)),
+    rot: ((i * 131) % 540) - 270,
+    w: 5 + (i % 3) * 2,
+    h: 7 + (i % 4) * 2,
+    bg: i % 4 === 0 ? c.color : SCRAPS[i % SCRAPS.length],
+  }))).current
+  const d = new Date()
+  const date = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`
   return (
-    <div className="celebrate-card">
-      <div className="cb-shelf" aria-hidden="true">
-        <div className="cb-books">
-          {SPINES.map(([w, h, bg], i) => <i key={i} style={{ width: w, height: h, background: bg }} />)}
-          <i className="cb-new" style={{ background: c.color }}><b>{c.title}</b></i>
-        </div>
-        <div className="cb-plank" />
-        <span className="cb-fim">Fim.</span>
+    <div className="celebrate-card stamp-card relative text-center">
+      {bits.map((b, i) => (
+        <i key={i} className="gl-bit stamp-bit" style={{ width: b.w, height: b.h, background: b.bg, '--dx': `${b.dx}px`, '--dy': `${b.dy}px`, '--rot': `${b.rot}deg` } as CSSProperties} />
+      ))}
+      <p className="mx-auto max-w-[220px] truncate font-serif text-[16px] italic">{c.title}</p>
+      <div className="stamp mx-auto mt-3" aria-hidden="true">
+        <b>Lido</b>
+        <small>{date}</small>
       </div>
-      <p className="mt-3 text-center font-serif text-[15px] italic text-muted">Mais um na prateleira do ano</p>
+      <p className="mt-3 font-serif text-[15px] italic text-muted">Mais um na prateleira do ano</p>
     </div>
   )
 }
@@ -81,7 +91,7 @@ export function Celebrations() {
   return (
     <div key={current.id} className={`celebrate celebrate-${current.kind}`} role="status" aria-live="polite">
       {current.kind === 'page' && <PageTurn c={current} />}
-      {current.kind === 'close' && <CloseBook c={current} />}
+      {current.kind === 'close' && <Stamp c={current} />}
       {current.kind === 'goal' && <Goal c={current} />}
     </div>
   )

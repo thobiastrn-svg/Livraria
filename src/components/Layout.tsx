@@ -1,8 +1,11 @@
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from './Icon'
 import { Celebrations } from './Celebrations'
 import { Ambient } from './Ambient'
 import { Aparicoes } from './Aparicoes'
+import { QuickAdd } from './QuickAdd'
+import { cascade, motionLevel, rememberCover, turnPage } from '../lib/motion'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 
@@ -66,18 +69,96 @@ function Sidebar({ pathname }: { pathname: string }) {
   )
 }
 
+const PARALLAX = ['/notas', '/estante', '/numeros']
+
+/** Screens arrive in cascade, blocks further down rise into view while scrolling, titles drift a little. */
+function useMotion(main: RefObject<HTMLElement | null>, pathname: string, loading: boolean, back: RefObject<boolean>) {
+  useLayoutEffect(() => {
+    const el = main.current
+    if (!el || loading) return
+    if (back.current) { back.current = false; turnPage(el, false) }
+    cascade(el)
+  }, [pathname, loading]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // reveal on scroll: anything marked data-rv that starts below the fold waits until it is reached
+  useEffect(() => {
+    const el = main.current
+    if (!el) return
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue
+        ;(e.target as HTMLElement).dataset.rvState = 'in'
+        io.unobserve(e.target)
+      }
+    }, { rootMargin: '0px 0px -8% 0px' })
+    const scan = () => {
+      if (motionLevel() === 'off') return
+      el.querySelectorAll<HTMLElement>('[data-rv]:not([data-rv-state])').forEach((n) => {
+        if (n.getBoundingClientRect().top < window.innerHeight * 0.95) n.dataset.rvState = 'in'
+        else { n.dataset.rvState = 'wait'; io.observe(n) }
+      })
+    }
+    scan()
+    const mo = new MutationObserver(scan)
+    mo.observe(el, { childList: true, subtree: true })
+    return () => { mo.disconnect(); io.disconnect() }
+  }, [main])
+
+  // the page title drifts up and fades a little while the list scrolls under it
+  useEffect(() => {
+    if (!PARALLAX.includes(pathname)) return
+    const h1 = main.current?.querySelector<HTMLElement>('header h1')
+    if (!h1) return
+    let raf = 0
+    const onScroll = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        if (motionLevel() !== 'full') { h1.style.transform = ''; h1.style.opacity = ''; return }
+        const y = Math.min(window.scrollY, 260)
+        h1.style.transform = y > 0 ? `translateY(${y * 0.3}px)` : ''
+        h1.style.opacity = y > 0 ? String(1 - y / 340) : ''
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); h1.style.transform = ''; h1.style.opacity = '' }
+  }, [pathname, main])
+
+  // remember where a cover was tapped, so it can grow into the book's page
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href^="#/livro/"]')
+      if (!a || !/^#\/livro\/[^/?]+$/.test(a.getAttribute('href') ?? '')) return
+      const c = a.querySelector('.cover-shell')
+      if (c) rememberCover(c.getBoundingClientRect())
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [])
+}
+
 export function Layout() {
   const { pathname } = useLocation()
-  const { loadError, reload } = useData()
+  const { loadError, reload, loading } = useData()
+  const main = useRef<HTMLElement>(null)
+  const back = useRef(false)
+  useMotion(main, pathname, loading, back)
+
+  const tabIndex = TABS.findIndex((t) => t.match(pathname))
   const tab = (t: (typeof TABS)[number]) => {
     const on = t.match(pathname)
+    const i = TABS.indexOf(t)
     return (
       <NavLink
         key={t.to}
         to={t.to}
+        onClick={() => {
+          if (on || tabIndex < 0 || !main.current) return
+          if (i > tabIndex) turnPage(main.current, true)
+          else back.current = true
+        }}
         className={`flex min-h-[52px] flex-col items-center justify-start gap-[3px] pt-0.5 text-[11px] ${on ? 'font-semibold text-accent' : 'font-medium text-muted'}`}
       >
-        <Icon name={t.icon} size={22} />
+        <span key={on ? 'on' : 'off'} className={on ? 'mv-hop' : ''}><Icon name={t.icon} size={22} /></span>
         <span>{t.label}</span>
       </NavLink>
     )
@@ -87,7 +168,7 @@ export function Layout() {
       <Ambient />
       <Sidebar pathname={pathname} />
       <div className="lg:pl-[248px]">
-        <main className="mx-auto max-w-2xl px-6 pb-[120px] lg:max-w-4xl lg:px-10 lg:pb-16 lg:pt-6">
+        <main ref={main} className="mx-auto max-w-2xl px-6 pb-[120px] lg:max-w-4xl lg:px-10 lg:pb-16 lg:pt-6">
           {loadError && pathname !== '/' && (
             <div className="safe-top mt-3 rounded-lg bg-seal-soft p-4 text-sm text-seal" role="alert">
               <p>{loadError}</p>
@@ -106,11 +187,7 @@ export function Layout() {
         <div className="mx-auto grid max-w-2xl grid-cols-5 items-start px-1 pt-2.5">
           {tab(TABS[0])}
           {tab(TABS[1])}
-          <NavLink to="/adicionar" aria-label="Adicionar livro" className="grid place-items-center">
-            <span className="-mt-[26px] grid h-14 w-14 place-items-center rounded-full bg-accent text-on-accent shadow-[0_0_0_5px_var(--bg)]">
-              <Icon name="plus" size={24} />
-            </span>
-          </NavLink>
+          <QuickAdd />
           {tab(TABS[2])}
           {tab(TABS[3])}
         </div>

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
@@ -8,7 +8,8 @@ import { NoteItem } from '../components/NoteItem'
 import { ColophonSheet } from '../components/ColophonSheet'
 import { ProgressSheet } from '../components/ProgressSheet'
 import { ReadingDiary } from '../components/ReadingDiary'
-import { Empty, Fleuron, IconButton, SectionHead } from '../components/ui'
+import { Empty, Fleuron, IconButton, SectionHead, Skeleton } from '../components/ui'
+import { flyCover, motionLevel } from '../lib/motion'
 import { daysBetween, fmtDate, today } from '../lib/dates'
 import { FORMAT_LABEL, STATUS_LABEL } from '../lib/types'
 import type { Book } from '../lib/types'
@@ -36,8 +37,37 @@ function ReadingProgress({ book, onClose }: { book: Book; onClose: () => void })
   const total = book.pages ?? 0
   const done = book.status === 'lido'
   const page = done ? total : Math.min(book.current_page ?? 0, total)
+  const p = total ? Math.round((page / total) * 100) : 0
+
+  // the ribbon runs along the page block to where you stopped
+  const readRef = useRef<HTMLDivElement>(null)
+  const ribbonRef = useRef<HTMLElement>(null)
+  const prevP = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const from = prevP.current ?? 0
+    prevP.current = p
+    if (from === p || motionLevel() === 'off') return
+    const o = { duration: from === 0 ? 1100 : 800, delay: from === 0 ? 250 : 0, easing: 'cubic-bezier(.3, .9, .3, 1)', fill: 'backwards' as const }
+    readRef.current?.animate([{ width: `${from}%` }, { width: `${p}%` }], o)
+    ribbonRef.current?.animate([{ left: `${Math.max(from, 1)}%` }, { left: `${Math.min(Math.max(p, 1), 99)}%` }], o)
+  }, [p])
+
+  // a marker falls on the new page with how many pages were read
+  const prevPage = useRef<number | null>(null)
+  const [gain, setGain] = useState<{ n: number; k: number } | null>(null)
+  useEffect(() => {
+    const before = prevPage.current
+    prevPage.current = page
+    if (before == null || page <= before || done || motionLevel() === 'off') return
+    setGain({ n: page - before, k: Date.now() })
+  }, [page, done])
+  useEffect(() => {
+    if (!gain) return
+    const t = window.setTimeout(() => setGain(null), 2600)
+    return () => window.clearTimeout(t)
+  }, [gain])
+
   if (!total || (book.status === 'quero_ler' && page === 0)) return null
-  const p = Math.round((page / total) * 100)
   const left = total - page
   const n = (v: number) => v.toLocaleString('pt-BR')
   const until = done ? book.end_date ?? today() : today()
@@ -68,8 +98,9 @@ function ReadingProgress({ book, onClose }: { book: Book; onClose: () => void })
       </p>
       <div className="miolo mt-3" role="img" aria-label={`Miolo do livro: ${p}% das páginas lidas`}>
         <div className="miolo-block" />
-        {p > 0 && <div className="miolo-read" style={{ width: `${p}%` }} />}
-        <i className="miolo-ribbon" style={{ left: `clamp(5px, ${p}%, calc(100% - 5px))` }} />
+        {p > 0 && <div ref={readRef} className="miolo-read" style={{ width: `${p}%` }} />}
+        <i ref={ribbonRef} className="miolo-ribbon" style={{ left: `clamp(5px, ${p}%, calc(100% - 5px))` }} />
+        {gain && <span key={gain.k} className="miolo-mark mv-mark" style={{ left: `clamp(24px, ${p}%, calc(100% - 24px))` }} aria-hidden="true">+{gain.n} p.</span>}
       </div>
       <div className="mt-3.5 flex justify-between text-xs text-muted" aria-hidden="true">
         <span>Prólogo</span><span>Meio da trama</span><span>Fim</span>
@@ -105,12 +136,14 @@ export function BookDetail() {
   const [openSyn, setOpenSyn] = useState(false)
   const [loanName, setLoanName] = useState('')
   const [sheet, setSheet] = useState<'progress' | 'colophon' | null>(null)
+  const heroRef = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => { if (heroRef.current) flyCover(heroRef.current) }, [book?.id])
 
   if (!book) {
     return (
       <div className="safe-top">
         <IconButton icon="back" label="Voltar" onClick={() => navigate('/estante')} />
-        <Empty>{loading ? 'Carregando…' : 'Este livro não está mais na sua estante.'}</Empty>
+        {loading ? <Skeleton variant="book" /> : <Empty>Este livro não está mais na sua estante.</Empty>}
       </div>
     )
   }
@@ -148,7 +181,7 @@ export function BookDetail() {
           </button>
           <Link to={`/livro/${book.id}/editar`} className="flex h-11 items-center rounded-full bg-bg px-4 text-sm font-semibold">Editar</Link>
         </div>
-        <span className="relative">
+        <span ref={heroRef} data-cover-hero className="relative">
           <Cover title={book.title} authors={book.authors} url={book.cover_url} spine={book.spine_color} width={132} className="shadow-[0_14px_28px_rgba(60,40,20,.3)]" />
           {book.status === 'lendo' && <i className="bookmark" />}
         </span>

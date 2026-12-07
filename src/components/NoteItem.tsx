@@ -32,7 +32,7 @@ export function NoteItem({ note, book, onDelete, onEdit }: { note: Note; book?: 
     </div>
   )
   const body = (
-    <div className="flex gap-2 border-l border-line-strong pl-3.5">
+    <div className="note-margin mv-margin relative flex gap-2 pl-3.5">
       <div className="min-w-0 flex-1">
         {text}
         <p className="mt-2 text-xs tracking-[.03em] text-muted">
@@ -43,17 +43,19 @@ export function NoteItem({ note, book, onDelete, onEdit }: { note: Note; book?: 
       {actions}
     </div>
   )
-  const cls = 'grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 py-[9px]'
+  // a note written a moment ago slides into the margin
+  const fresh = Date.now() - Date.parse(note.created_at) < 20000
+  const cls = `grid grid-cols-[52px_minmax(0,1fr)] gap-3.5 py-[9px] ${fresh ? 'mv-new' : ''}`
   if (book) {
     return (
-      <Link to={`/livro/${book.id}`} className={cls}>
+      <Link to={`/livro/${book.id}`} data-rv className={cls}>
         {margin}
         {body}
       </Link>
     )
   }
   return (
-    <div className={cls}>
+    <div data-rv className={cls}>
       {margin}
       {body}
     </div>

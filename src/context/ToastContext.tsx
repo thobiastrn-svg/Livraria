@@ -5,13 +5,18 @@ type ToastFn = (message: string) => void
 const ToastContext = createContext<ToastFn>(() => {})
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [message, setMessage] = useState<{ text: string; id: number } | null>(null)
+  const [message, setMessage] = useState<{ text: string; id: number; out?: boolean } | null>(null)
   const timer = useRef<number | undefined>(undefined)
 
+  // a ribbon drops from the top, sways while it hangs there and goes back up
   const show = useCallback<ToastFn>((text) => {
     window.clearTimeout(timer.current)
-    setMessage({ text, id: Date.now() })
-    timer.current = window.setTimeout(() => setMessage(null), 2800)
+    const id = Date.now()
+    setMessage({ text, id })
+    timer.current = window.setTimeout(() => {
+      setMessage((m) => (m && m.id === id ? { ...m, out: true } : m))
+      timer.current = window.setTimeout(() => setMessage(null), 420)
+    }, 3000)
   }, [])
 
   return (
@@ -21,10 +26,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div
           key={message.id}
           role="status"
-          className="toast-enter fixed left-1/2 z-50 w-max max-w-[calc(100%-32px)] -translate-x-1/2 rounded-2xl bg-ink px-4 py-2.5 text-center text-sm font-medium text-bg shadow-lg"
-          style={{ bottom: 'calc(92px + env(safe-area-inset-bottom))' }}
+          className={`toast-ribbon mv-ribbon ${message.out ? 'out' : ''}`}
         >
-          {message.text}
+          <span>{message.text}</span>
         </div>
       )}
     </ToastContext.Provider>

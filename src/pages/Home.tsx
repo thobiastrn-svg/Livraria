@@ -1,15 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { NoteItem } from '../components/NoteItem'
-import { Empty, Fleuron, ProgressBar, SectionHead } from '../components/ui'
+import { Fleuron, ProgressBar, SectionHead, Skeleton } from '../components/ui'
 import { FORMAT_LABEL } from '../lib/types'
 import { finishedIn, pct, streak } from '../lib/stats'
 import { bookColors } from '../lib/color'
 import { agoPhrase } from '../lib/dates'
 import { applyTheme, isDark } from '../lib/theme'
+import { countUp } from '../lib/motion'
 
 const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 const SPINE_H = [18, 22, 16, 20, 19, 22, 17, 21]
@@ -43,6 +44,15 @@ export function Home() {
   // the year's goal drawn as a shelf: one spine per book read, dashed slots for the ones still to come
   const filled = read.slice(0, MAX_SPINES)
   const emptySlots = goal ? Math.max(0, Math.min(goal - done, MAX_SPINES - filled.length)) : 0
+
+  // the year's number counts up once the shelf has loaded
+  const [shown, setShown] = useState<number | null>(null)
+  const counted = useRef(false)
+  useEffect(() => {
+    if (counted.current || loading || books.length === 0) return
+    counted.current = true
+    countUp(done, setShown)
+  }, [loading, done, books.length])
 
   const toggleTheme = () => {
     applyTheme(dark ? 'light' : 'dark')
@@ -93,16 +103,16 @@ export function Home() {
         <Link to={goal ? '/numeros' : '/ajustes'} className="exlibris mt-[22px] block px-5 py-[18px] text-center lg:max-w-xl" aria-label={goal ? `${done} de ${goal} livros lidos em ${year}` : `${done} livros lidos em ${year}`}>
           <p className="font-serif text-[13px] italic text-faint">— Ex libris · {year} —</p>
           <p className="mt-1.5 flex items-baseline justify-center gap-2">
-            <span className="font-serif text-[56px] leading-none">{done}</span>
+            <span className="font-serif text-[56px] leading-none tabular-nums">{shown ?? done}</span>
             <span className="font-serif text-[20px] text-faint">{goal ? `de ${goal} livros` : done === 1 ? 'livro lido' : 'livros lidos'}</span>
           </p>
           {(filled.length > 0 || emptySlots > 0) && (
             <div className="mx-auto mt-3.5 w-fit min-w-[170px]" aria-hidden="true">
               <div className="flex h-[22px] items-end justify-center gap-[3px]">
                 {filled.map((b, i) => (
-                  <i key={b.id} className="mini-spine" style={{ height: SPINE_H[i % SPINE_H.length], background: bookColors(b.title, b.spine_color)[0] }} />
+                  <i key={b.id} className="mini-spine mv-drop" style={{ height: SPINE_H[i % SPINE_H.length], background: bookColors(b.title, b.spine_color)[0], animationDelay: `${150 + i * 55}ms` }} />
                 ))}
-                {Array.from({ length: emptySlots }, (_, i) => <i key={`e${i}`} className="mini-spine empty" style={{ height: 20 }} />)}
+                {Array.from({ length: emptySlots }, (_, i) => <i key={`e${i}`} className={`mini-spine empty ${i === 0 ? 'mv-next' : ''}`} style={{ height: 20 }} />)}
               </div>
               <div className="h-[2px] rounded-[1px] bg-wood-ink" />
             </div>
@@ -118,12 +128,12 @@ export function Home() {
       )}
 
       {bookYear && bookYearCount > 0 && (
-        <Link to={`/anuario/${bookYear}`} className="mt-3 flex items-center justify-between gap-3 rounded-[4px] bg-surface2 px-5 py-3.5 lg:max-w-xl">
+        <Link to={`/anuario/${bookYear}`} className="mv-shine relative mt-3 flex items-center justify-between gap-3 overflow-hidden rounded-[4px] bg-surface2 px-5 py-3.5 lg:max-w-xl">
           <span>
             <span className="eyebrow block">{bookYear === year ? 'Dezembro chegou' : 'Ano novo, estante nova'}</span>
             <span className="mt-1 block font-serif text-[18px]">Seu anuário de <i className="text-accent">{bookYear}</i> está pronto</span>
           </span>
-          <Icon name="chev" />
+          <span className="mv-nudge"><Icon name="chev" /></span>
         </Link>
       )}
 
@@ -157,7 +167,9 @@ export function Home() {
 
       {quote && quoteBook && (
         <Link to={`/livro/${quoteBook.id}`} className="mt-[22px] block rounded-[4px] bg-surface2 px-[18px] py-4">
-          <p className="dropcap whitespace-pre-line font-serif text-[17px] italic leading-[1.4]">{quote.content}</p>
+          <p className="mv-reveal whitespace-pre-line font-serif text-[17px] italic leading-[1.4]">
+            <span className="ink-cap mv-ink">{Array.from(quote.content)[0]}</span>{Array.from(quote.content).slice(1).join('')}
+          </p>
           <p className="mt-2.5 text-xs tracking-[.04em] text-muted">
             — {quoteBook.title}{quote.page != null ? `, p. ${quote.page}` : ''} · {agoPhrase(quote.created_at)}
           </p>
@@ -224,7 +236,7 @@ export function Home() {
       </div>
 
       {books.length > 0 && <Fleuron />}
-      {loading && books.length === 0 && <Empty>Carregando sua estante…</Empty>}
+      {loading && books.length === 0 && <Skeleton />}
     </>
   )
 }

@@ -1,10 +1,11 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import { Cover } from '../components/Cover'
 import { Icon, type IconName } from '../components/Icon'
-import { Chip, Empty, PageTitle, ProgressBar, SearchField, Segmented, Stars } from '../components/ui'
+import { Chip, Empty, PageTitle, ProgressBar, SearchField, Segmented, Skeleton, Stars } from '../components/ui'
+import { flip, measure, motionLevel, rememberCover, type Rects } from '../lib/motion'
 import { bookColors, hue, isLight } from '../lib/color'
 import { pct, surname } from '../lib/stats'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, type Book, type Format, type Status } from '../lib/types'
@@ -119,8 +120,36 @@ export function Shelf() {
     toast('Ordem da estante salva')
   }
 
-  const tap = (b: Book) => {
-    if (!arranging) return navigate(`/livro/${b.id}`)
+  // when the filter, grouping or order changes, the books slide to their new places
+  const listRef = useRef<HTMLDivElement>(null)
+  const rects = useRef<Rects>(new Map())
+  const flipKey = `${view}|${mode}|${status}|${format}|${group}|${sort}|${query}|${arranging}|${order.join()}`
+  const lastKey = useRef(flipKey)
+  useLayoutEffect(() => {
+    if (lastKey.current !== flipKey) {
+      lastKey.current = flipKey
+      flip(listRef.current, rects.current)
+    }
+    rects.current = measure(listRef.current)
+  })
+
+  const tap = (b: Book, e?: MouseEvent<HTMLElement>) => {
+    if (!arranging) {
+      const el = e?.currentTarget
+      const cover = el?.querySelector('.cover-shell')
+      if (cover) rememberCover(cover.getBoundingClientRect())
+      const spine = el?.querySelector<HTMLElement>('.book-spine')
+      // the spine is pulled from the shelf before the book opens
+      if (spine && motionLevel() !== 'off') {
+        const a = spine.animate(
+          [{ transform: 'none' }, { transform: 'translateY(-16px) rotate(-5deg)' }],
+          { duration: 240, easing: 'cubic-bezier(.3, 1.3, .5, 1)', fill: 'forwards' },
+        )
+        a.onfinish = () => { navigate(`/livro/${b.id}`); a.cancel() }
+        return
+      }
+      return navigate(`/livro/${b.id}`)
+    }
     if (!lifted) return setLifted(b.id)
     if (lifted === b.id) return setLifted(null)
     const next = order.filter((id) => id !== lifted)
@@ -208,7 +237,10 @@ export function Shelf() {
         </div>
       )}
 
-      {books.length === 0 && !loading ? (
+      <div ref={listRef}>
+      {books.length === 0 && loading ? (
+        <Skeleton variant="shelf" />
+      ) : books.length === 0 ? (
         <Empty>
           Sua estante está vazia.
           <br />
@@ -231,9 +263,9 @@ export function Shelf() {
               </div>
               <div className={`case ${mode === 'spine' ? 'case-spines' : 'case-covers'}`}>
                 {list.map((b) => (mode === 'spine' ? (
-                  <SpineSlot key={b.id} book={b} lifted={lifted === b.id} onTap={() => tap(b)} />
+                  <SpineSlot key={b.id} book={b} lifted={lifted === b.id} onTap={(e) => tap(b, e)} />
                 ) : (
-                  <button key={b.id} type="button" onClick={() => tap(b)} aria-label={b.title} className={`case-slot ${lifted === b.id ? 'lifted' : ''}`}>
+                  <button key={b.id} data-flip={b.id} type="button" onClick={(e) => tap(b, e)} aria-label={b.title} className={`case-slot ${lifted === b.id ? 'lifted' : ''}`}>
                     <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={66} />
                   </button>
                 )))}
@@ -254,7 +286,7 @@ export function Shelf() {
       ) : view === 'grid' ? (
         <div className="mt-4 grid grid-cols-3 gap-x-3 gap-y-[18px] sm:grid-cols-4">
           {sorted.map((b) => (
-            <Link key={b.id} to={`/livro/${b.id}`} className="flex flex-col gap-1.5">
+            <Link key={b.id} data-flip={b.id} to={`/livro/${b.id}`} className="flex flex-col gap-1.5">
               <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width="100%" />
               {b.status === 'lendo' && b.pages ? <ProgressBar value={pct(b)} className="h-1" /> : null}
               <span className="line-clamp-2 text-[13px] font-semibold leading-tight">{b.title}</span>
@@ -265,7 +297,7 @@ export function Shelf() {
       ) : (
         <div className="mt-2.5">
           {sorted.map((b) => (
-            <Link key={b.id} to={`/livro/${b.id}`} className="flex items-center gap-3 border-b border-line py-3">
+            <Link key={b.id} data-flip={b.id} to={`/livro/${b.id}`} className="flex items-center gap-3 border-b border-line py-3">
               <Cover title={b.title} authors={b.authors} url={b.cover_url} spine={b.spine_color} width={40} />
               <span className="flex flex-1 flex-col gap-0.5">
                 <b className="text-sm">{b.title}</b>
@@ -280,17 +312,18 @@ export function Shelf() {
           ))}
         </div>
       )}
+      </div>
     </>
   )
 }
 
-function SpineSlot({ book, lifted, onTap }: { book: Book; lifted: boolean; onTap: () => void }) {
+function SpineSlot({ book, lifted, onTap }: { book: Book; lifted: boolean; onTap: (e: MouseEvent<HTMLElement>) => void }) {
   const [c1, c2] = bookColors(book.title, book.spine_color)
   const width = Math.round(17 + (Math.min(book.pages ?? 280, 700) / 700) * 28)
   const height = HEIGHTS[seed(book.id) % HEIGHTS.length]
   const style = { width, '--c1': c1, '--c2': c2 } as CSSProperties
   return (
-    <button type="button" onClick={onTap} aria-label={`${book.title}, ${book.authors ?? ''}`} className={`case-slot ${lifted ? 'lifted' : ''}`} style={style}>
+    <button type="button" data-flip={book.id} onClick={onTap} aria-label={`${book.title}, ${book.authors ?? ''}`} className={`case-slot ${lifted ? 'lifted' : ''}`} style={style}>
       {book.status === 'lendo' && <i className="ribbon" style={{ bottom: height - 16 }} />}
       <span className={`book-spine ${isLight(c1) ? 'light' : ''}`} style={{ height }}>
         <b>{book.title}</b>

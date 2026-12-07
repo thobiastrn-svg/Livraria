@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from './Icon'
+import { motionLevel } from '../lib/motion'
 
 export function ProgressBar({ value, className = 'h-1.5' }: { value: number; className?: string }) {
   return (
@@ -46,7 +47,15 @@ export function Stars({ value, onChange, size = 'text-[26px]' }: { value: number
           role="radio"
           aria-checked={i === v}
           aria-label={`${i} ${i > 1 ? 'estrelas' : 'estrela'}`}
-          onClick={() => onChange(i === v ? null : i)}
+          onClick={(e) => {
+            onChange(i === v ? null : i)
+            if (i === v || motionLevel() === 'off') return
+            // the stars light up one after the other with a little jump
+            ;[...e.currentTarget.parentElement!.children].slice(0, i).forEach((el, j) => (el as HTMLElement).animate(
+              [{ transform: 'none' }, { transform: 'scale(1.45) rotate(-14deg)', offset: 0.4 }, { transform: 'none' }],
+              { duration: 420, delay: j * 50, easing: 'ease-out' },
+            ))
+          }}
           className={`h-10 w-9 ${size} ${i <= v ? 'text-amber' : 'text-surface2'}`}
         >
           ★
@@ -62,15 +71,23 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   onChange: (v: T) => void
   className?: string
 }) {
+  const idx = options.findIndex(([k]) => k === value)
   return (
-    <div className={`grid auto-cols-fr grid-flow-col rounded-full border border-line p-[3px] ${className}`}>
+    <div className={`relative grid auto-cols-fr grid-flow-col rounded-full border border-line p-[3px] ${className}`}>
+      {idx >= 0 && (
+        <span
+          aria-hidden="true"
+          className="seg-pill absolute bottom-[3px] left-[3px] top-[3px] rounded-full bg-ink"
+          style={{ width: `calc((100% - 6px) / ${options.length})`, transform: `translateX(${idx * 100}%)` }}
+        />
+      )}
       {options.map(([k, label]) => (
         <button
           key={k}
           type="button"
           aria-pressed={value === k}
           onClick={() => onChange(k)}
-          className={`flex h-[36px] items-center justify-center rounded-full px-1 text-[13px] font-semibold transition-colors ${value === k ? 'bg-ink text-bg' : 'text-muted hover:text-ink'}`}
+          className={`relative flex h-[36px] items-center justify-center rounded-full px-1 text-[13px] font-semibold transition-colors duration-300 ${value === k ? 'text-bg' : 'text-muted hover:text-ink'}`}
         >
           {label}
         </button>
@@ -146,7 +163,41 @@ export function SectionHead({ title, action, chapter, size = 22 }: { title: stri
 }
 
 export function Fleuron() {
-  return <p className="fleuron my-6" aria-hidden="true">❦</p>
+  return <p className="fleuron my-6" aria-hidden="true"><span className="mv-sway inline-block">❦</span></p>
+}
+
+/** Placeholder while the shelf loads: the shapes of what is coming, with light passing over them. */
+export function Skeleton({ variant = 'home' }: { variant?: 'home' | 'shelf' | 'book' }) {
+  return (
+    <div aria-busy="true" className="mt-[22px]">
+      <span className="sr-only">Carregando sua estante…</span>
+      {variant === 'shelf' ? (
+        <div className="flex items-end gap-[3px] rounded-md bg-surface2 px-2.5 pb-3 pt-4">
+          {[118, 128, 108, 132, 122, 114, 126, 110, 130].map((h, i) => <i key={i} className="skel block flex-none rounded-[2px]" style={{ width: 18 + (i * 7) % 20, height: h }} />)}
+        </div>
+      ) : variant === 'book' ? (
+        <div className="grid justify-items-center gap-4">
+          <i className="skel block h-[198px] w-[132px] rounded-[3px]" />
+          <i className="skel block h-6 w-3/5 rounded" />
+          <i className="skel block h-4 w-2/5 rounded" />
+        </div>
+      ) : (
+        <>
+          <i className="skel block h-[150px] rounded-[4px] lg:max-w-xl" />
+          {[0, 1].map((r) => (
+            <div key={r} className="mt-6 flex gap-4">
+              <i className="skel block h-[126px] w-[84px] flex-none rounded-[3px]" />
+              <div className="flex flex-1 flex-col justify-center gap-2.5">
+                <i className="skel block h-5 w-4/5 rounded" />
+                <i className="skel block h-3.5 w-1/2 rounded" />
+                <i className="skel block h-[3px] w-full rounded" />
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
 }
 
 export function Empty({ children }: { children: ReactNode }) {
