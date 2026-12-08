@@ -11,21 +11,22 @@ import { pct, surname } from '../lib/stats'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, money, owned, type Book, type Format, type Status } from '../lib/types'
 import { usePref } from '../lib/usePref'
 import { agoLabel, progressLabel } from '../lib/loans'
-import { arrange, numLabel, packRows, seriesOf, type RowItem, type Slot, type SlotSeries } from '../lib/series'
+import { arrange, numLabel, packRows, seriesKey, seriesOf, type RowItem, type Slot, type SlotSeries } from '../lib/series'
 import { Sheet } from '../components/Sheet'
 import { OPEN_LOAN } from '../lib/types'
 
 type View = 'case' | 'grid' | 'list'
 type CaseMode = 'spine' | 'front'
-type Group = 'status' | 'cat' | 'aut' | 'cor' | 'serie' | 'custom' | 'manual'
-type Sort = 'rec' | 'tit' | 'aut' | 'nota' | 'prog'
+type Group = 'status' | 'cat' | 'aut' | 'cor' | 'serie' | 'custom'
+type Sort = 'rec' | 'tit' | 'aut' | 'nota' | 'prog' | 'minha'
 
 const VIEWS: View[] = ['case', 'grid', 'list']
 const MODES: CaseMode[] = ['spine', 'front']
-const GROUPS: Group[] = ['status', 'cat', 'aut', 'cor', 'serie', 'custom', 'manual']
-const SORTS: Sort[] = ['rec', 'tit', 'aut', 'nota', 'prog']
-const GROUP_LABEL: Record<Group, string> = { status: 'Por status', cat: 'Categoria', aut: 'Autor A–Z', cor: 'Por cor', serie: 'Série', custom: 'Minhas estantes', manual: 'Minha ordem' }
-const GROUP_NOW: Record<Group, string> = { status: 'por status', cat: 'por categoria', aut: 'por autor', cor: 'por cor', serie: 'por série', custom: 'por minhas estantes', manual: 'em minha ordem' }
+const GROUPS: Group[] = ['status', 'cat', 'aut', 'cor', 'serie', 'custom']
+const SORTS: Sort[] = ['rec', 'tit', 'aut', 'nota', 'prog', 'minha']
+const SORT_LABEL: Record<Sort, string> = { rec: 'Mais recentes', tit: 'Título', aut: 'Autor', nota: 'Nota', prog: 'Progresso', minha: 'Minha ordem' }
+const GROUP_LABEL: Record<Group, string> = { status: 'Por status', cat: 'Categoria', aut: 'Autor A–Z', cor: 'Por cor', serie: 'Série', custom: 'Minhas estantes' }
+const GROUP_NOW: Record<Group, string> = { status: 'por status', cat: 'por categoria', aut: 'por autor', cor: 'por cor', serie: 'por série', custom: 'por minhas estantes' }
 const TOGETHER = ['on', 'off'] as const
 const HEIGHTS = [118, 128, 108, 132, 122, 114]
 /** A spine is as thick as the book is long. */
@@ -63,13 +64,15 @@ export function Shelf() {
   const [mode, setMode] = usePref<CaseMode>('shelf.mode', 'spine', MODES)
   const [group, setGroup] = usePref<Group>('shelf.group', 'status', GROUPS)
   const [sort, setSort] = usePref<Sort>('shelf.sort', 'rec', SORTS)
-  // series stand together, in order, in every grouping but your own order
+  // series stand together, in order
   const [togetherPref, setTogether] = usePref<'on' | 'off'>('shelf.series', 'on', TOGETHER)
   const together = togetherPref === 'on'
   const [organizing, setOrganizing] = useState(false)
   const [arranging, setArranging] = useState(false)
   const [order, setOrder] = useState<string[]>([])
-  const [lifted, setLifted] = useState<string | null>(null)
+  // what is in hand while arranging: one book, or a whole series, and the shelf it belongs to
+  const [lifted, setLifted] = useState<{ ids: string[]; shelf: string } | null>(null)
+  const [before, setBefore] = useState<string[]>([])
 
   const setStatus = (s: Status | 'all' | 'emprestados') => {
     const next = new URLSearchParams(params)
@@ -94,14 +97,20 @@ export function Shelf() {
       (!q || [b.title, b.authors ?? '', b.isbn ?? '', b.series_name ?? '', ...b.categories].join(' ').toLowerCase().includes(q)))
   }, [books, format, query])
 
+  // while arranging, the books stand in the order being made; "Minha ordem" is the one saved
+  const effSort: Sort = arranging ? 'minha' : sort
   const sorted = useMemo(() => {
     const l = [...filtered]
-    if (sort === 'tit') l.sort((a, b) => a.title.localeCompare(b.title))
-    if (sort === 'aut') l.sort((a, b) => surname(a.authors).localeCompare(surname(b.authors)))
-    if (sort === 'nota') l.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-    if (sort === 'prog') l.sort((a, b) => pct(b) - pct(a))
+    if (effSort === 'minha') {
+      const rank = arranging ? new Map(order.map((id, i) => [id, i])) : null
+      l.sort(rank ? (a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) : byManual)
+    }
+    if (effSort === 'tit') l.sort((a, b) => a.title.localeCompare(b.title))
+    if (effSort === 'aut') l.sort((a, b) => surname(a.authors).localeCompare(surname(b.authors)))
+    if (effSort === 'nota') l.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+    if (effSort === 'prog') l.sort((a, b) => pct(b) - pct(a))
     return l
-  }, [filtered, sort])
+  }, [filtered, sort, effSort, arranging, order])
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: books.length }
@@ -110,20 +119,16 @@ export function Shelf() {
   }, [books])
 
   const groups = useMemo((): [string, Book[]][] => {
-    if (arranging) {
-      const byId = new Map(books.map((b) => [b.id, b]))
-      return [['Minha ordem', order.map((id) => byId.get(id)!).filter((b) => b && filtered.includes(b))]]
-    }
     // the loaned books, out of the house: a shelf of their own
-    if (status === 'emprestados') return [[LOANS_OUT, filtered]]
+    if (status === 'emprestados') return [[LOANS_OUT, sorted]]
     if (group === 'status') {
-      const out = STATUS_ORDER.map((s) => [STATUS_LABEL[s], filtered.filter((b) => b.status === s)] as [string, Book[]])
-      out.push([LOANS, filtered.filter((b) => b.loaned_to)])
+      const out = STATUS_ORDER.map((s) => [STATUS_LABEL[s], sorted.filter((b) => b.status === s)] as [string, Book[]])
+      out.push([LOANS, sorted.filter((b) => b.loaned_to)])
       return out.filter((g) => g[1].length)
     }
     if (group === 'cat') {
       const m = new Map<string, Book[]>()
-      for (const b of filtered) {
+      for (const b of sorted) {
         const c = b.categories[0] ?? 'Sem categoria'
         m.set(c, [...(m.get(c) ?? []), b])
       }
@@ -134,29 +139,29 @@ export function Shelf() {
     if (group === 'serie') {
       const all = [...seriesOf(filtered).values()].sort((a, b) => a.name.localeCompare(b.name))
       const out: [string, Book[]][] = all.map((x) => [x.name, x.books])
-      const loose = filtered.filter((b) => !b.series_name?.trim())
+      const loose = sorted.filter((b) => !b.series_name?.trim())
       if (loose.length) out.push(['Livros avulsos', loose])
       return out
     }
     if (group === 'custom') {
       const out: [string, Book[]][] = shelves.map((s) => {
         const ids = new Set(links.filter((l) => l.shelf_id === s.id).map((l) => l.book_id))
-        return [s.name, filtered.filter((b) => ids.has(b.id))]
+        return [s.name, sorted.filter((b) => ids.has(b.id))]
       })
       const inAny = new Set(links.map((l) => l.book_id))
-      out.push(['Sem estante', filtered.filter((b) => !inAny.has(b.id))])
+      out.push(['Sem estante', sorted.filter((b) => !inAny.has(b.id))])
       return out.filter((g) => g[1].length)
     }
-    return [['Minha ordem', [...filtered].sort(byManual)]]
-  }, [arranging, order, books, filtered, group, shelves, links, status])
+    return [['Todos', sorted]]
+  }, [sorted, group, shelves, links, status])
 
   // each shelf laid out: series together, and in the status grouping the whole series with the others marked
   const shelvesOf = useMemo((): { name: string; slots: Slot[]; count: number; packed: boolean }[] => groups.map(([name, list]) => {
-    const st = group === 'status' && !arranging ? STATUS_ORDER.find((x) => STATUS_LABEL[x] === name) : undefined
-    const keep = !arranging && name !== LOANS && status !== 'emprestados' && group !== 'manual' && (together || group === 'serie')
+    const st = group === 'status' ? STATUS_ORDER.find((x) => STATUS_LABEL[x] === name) : undefined
+    const keep = name !== LOANS && status !== 'emprestados' && (together || group === 'serie')
     // series first, whole, on their own rows (not when the shelf is the series itself)
     return { name, slots: arrange(list, { together: keep, pool: st ? pool : undefined, shelfStatus: st }), count: list.length, packed: keep && group !== 'serie' }
-  }), [groups, group, arranging, status, together, pool])
+  }), [groups, group, status, together, pool])
 
   // how wide a row of the bookcase is, to know where each row ends
   const listRef = useRef<HTMLDivElement>(null)
@@ -176,27 +181,42 @@ export function Shelf() {
     const m = new Map<string, RowItem[][]>()
     if (caseWidth > 0) for (const sh of shelvesOf) {
       // the case has 10px of padding on each side
-      if (sh.packed && sh.slots.some((x) => x.series)) m.set(sh.name, packRows(sh.slots, { width: caseWidth - 21, gap: spine ? 3 : 8, widthOf: (x) => slotWidth(x, spine, coverW), salt: sh.name }))
+      if (sh.packed && sh.slots.some((x) => x.series)) m.set(sh.name, packRows(sh.slots, { width: caseWidth - 21, gap: spine ? 3 : 8, widthOf: (x) => slotWidth(x, spine, coverW), salt: sh.name, ordered: effSort === 'minha' }))
     }
     return m
-  }, [shelvesOf, caseWidth, mode, coverW])
+  }, [shelvesOf, caseWidth, mode, coverW, effSort])
 
   /** One place on the shelf: a book (spine or cover), or the dashed place of a missing volume. */
   const slotEl = (x: Slot, name: string) => x.kind === 'gap' ? (
-                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} width={coverW} onTap={() => navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
+                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} width={coverW} onTap={() => arranging ? pick(seriesIds(x.series.key), name) : navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
                 ) : mode === 'spine' ? (
-                  <SpineSlot key={x.book.id} flipId={x.other ? `${name}~${x.book.id}` : x.book.id} book={x.book} series={x.series} other={x.other} lifted={lifted === x.book.id} onTap={(e) => tap(x.book, e)} />
+                  <SpineSlot key={x.book.id} flipId={x.other ? `${name}~${x.book.id}` : x.book.id} book={x.book} series={x.series} other={x.other} lifted={!!lifted?.ids.includes(x.book.id)} onTap={(e) => tap(x.book, e, name, x.series?.key)} />
                 ) : (
-                  <button key={x.book.id} data-flip={x.other ? `${name}~${x.book.id}` : x.book.id} type="button" onClick={(e) => tap(x.book, e)} aria-label={`${x.book.title}${x.other ? `, ${STATUS_LABEL[x.other]}` : ''}`} className={`case-slot ${lifted === x.book.id ? 'lifted' : ''}`}>
+                  <button key={x.book.id} data-flip={x.other ? `${name}~${x.book.id}` : x.book.id} type="button" onClick={(e) => tap(x.book, e, name, x.series?.key)} aria-label={`${x.book.title}${x.other ? `, ${STATUS_LABEL[x.other]}` : ''}`} className={`case-slot ${lifted?.ids.includes(x.book.id) ? 'lifted' : ''}`}>
                     {x.other ? <SketchCover book={x.book} status={x.other} width={coverW} /> : x.book.status === 'quero_comprar' ? <span className="wish-cover"><Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={coverW} /></span> : <Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={coverW} />}
                     {x.series && x.book.series_number != null && <i className="vol-num cover-num">{numLabel(x.book.series_number)}</i>}
                     {x.series && <SeriesCord s={x.series} />}
                   </button>
                 )
 
+  // the books of a series, as they stand in the order
+  const seriesIds = (key: string) => books.filter((b) => seriesKey(b.series_name) === key).map((b) => b.id)
+  // the books standing on a shelf now (not the ink sketches of other shelves)
+  const shelfIds = (name: string) => shelvesOf.find((g) => g.name === name)?.slots.flatMap((x) => (x.kind === 'book' && !x.other ? [x.book.id] : [])) ?? []
+
+  // Arrumar starts from what is on screen: the same shelves, rows and series, now in the reader's hands
   const startArranging = () => {
-    setGroup('manual')
-    setOrder([...books].sort(byManual).map((b) => b.id))
+    const seen = new Set<string>()
+    const visual: string[] = []
+    for (const sh of shelvesOf) {
+      if (sh.name === LOANS) continue
+      const slots = rowsOf.get(sh.name)?.flatMap((r) => r.flatMap((it) => (it.kind === 'one' ? [it.slot] : it.slots))) ?? sh.slots
+      for (const x of slots) if (x.kind === 'book' && !x.other && !seen.has(x.book.id)) { seen.add(x.book.id); visual.push(x.book.id) }
+    }
+    const rest = [...books].sort(byManual).map((b) => b.id).filter((id) => !seen.has(id))
+    const start = [...visual, ...rest]
+    setOrder(start)
+    setBefore(start)
     setLifted(null)
     setArranging(true)
   }
@@ -204,8 +224,42 @@ export function Shelf() {
   const finishArranging = async () => {
     setArranging(false)
     setLifted(null)
+    if (order.join() === before.join()) return
     await saveOrder(order)
-    toast('Ordem da estante salva')
+    setSort('minha')
+    toast('Arrumação salva. A estante agora segue a sua ordem.')
+  }
+
+  const cancelArranging = () => {
+    setArranging(false)
+    setLifted(null)
+    setOrder(before)
+  }
+
+  // pick up a book or a series; with something in hand, put it before what was tapped
+  const pick = (ids: string[], shelf: string) => {
+    if (!lifted) return setLifted({ ids, shelf })
+    if (ids.some((id) => lifted.ids.includes(id))) return setLifted(null)
+    if (shelf !== lifted.shelf) return toast('Os livros mudam de lugar só dentro da própria prateleira.')
+    const moving = order.filter((id) => lifted.ids.includes(id))
+    const next = order.filter((id) => !lifted.ids.includes(id))
+    const at = Math.min(...ids.map((id) => next.indexOf(id)).filter((i) => i >= 0))
+    next.splice(Number.isFinite(at) ? at : next.length, 0, ...moving)
+    setOrder(next)
+    setLifted(null)
+  }
+
+  // the end of the shelf: after its last book
+  const moveToEnd = (shelf: string) => {
+    if (!lifted) return
+    const moving = order.filter((id) => lifted.ids.includes(id))
+    const next = order.filter((id) => !lifted.ids.includes(id))
+    const mine = new Set(shelfIds(shelf))
+    let last = -1
+    next.forEach((id, i) => { if (mine.has(id)) last = i })
+    next.splice(last + 1, 0, ...moving)
+    setOrder(next)
+    setLifted(null)
   }
 
   // when the filter, grouping or order changes, the books slide to their new places
@@ -220,7 +274,7 @@ export function Shelf() {
     rects.current = measure(listRef.current)
   })
 
-  const tap = (b: Book, e?: MouseEvent<HTMLElement>) => {
+  const tap = (b: Book, e?: MouseEvent<HTMLElement>, shelf = '', series?: string) => {
     if (!arranging) {
       const el = e?.currentTarget
       const cover = el?.querySelector('.cover-shell')
@@ -237,18 +291,7 @@ export function Shelf() {
       }
       return navigate(`/livro/${b.id}`)
     }
-    if (!lifted) return setLifted(b.id)
-    if (lifted === b.id) return setLifted(null)
-    const next = order.filter((id) => id !== lifted)
-    next.splice(next.indexOf(b.id), 0, lifted)
-    setOrder(next)
-    setLifted(null)
-  }
-
-  const moveToEnd = () => {
-    if (!lifted) return
-    setOrder([...order.filter((id) => id !== lifted), lifted])
-    setLifted(null)
+    pick(series ? seriesIds(series) : [b.id], shelf)
   }
 
   const viewIcons: [View, IconName, string][] = [['case', 'case', 'Estante'], ['grid', 'grid', 'Grade'], ['list', 'list', 'Lista']]
@@ -302,24 +345,30 @@ export function Shelf() {
         <>
           <div className="mt-3 flex gap-2">
             <Segmented className="flex-1" value={mode} onChange={setMode} options={[['spine', 'Lombadas'], ['front', 'Capas']]} />
-            <button
-              type="button"
-              onClick={arranging ? finishArranging : startArranging}
-              className={`h-11 rounded-full border px-4 text-[14px] ${arranging ? 'border-ink bg-ink font-semibold text-bg' : 'border-line'}`}
-            >
-              {arranging ? 'Concluir' : 'Arrumar'}
-            </button>
+            {arranging && (
+              <button type="button" onClick={cancelArranging} className="h-11 rounded-full border border-line px-4 text-[14px]">Cancelar</button>
+            )}
+            {status !== 'emprestados' && group !== 'aut' && group !== 'cor' && (
+              <button
+                type="button"
+                onClick={arranging ? finishArranging : startArranging}
+                className={`h-11 rounded-full border px-4 text-[14px] ${arranging ? 'border-ink bg-ink font-semibold text-bg' : 'border-line'}`}
+              >
+                {arranging ? 'Concluir' : 'Arrumar'}
+              </button>
+            )}
             {!arranging && (
               <button type="button" onClick={() => setOrganizing(true)} aria-label="Organizar a estante" className="relative grid h-11 w-11 flex-none place-items-center rounded-full border border-line">
                 <Icon name="sliders" size={20} />
-                {(group !== 'status' || !together) && <i className="absolute right-0.5 top-0.5 h-[9px] w-[9px] rounded-full bg-gold shadow-[0_0_0_2px_var(--bg)]" aria-hidden="true" />}
+                {(group !== 'status' || !together || sort !== 'rec') && <i className="absolute right-0.5 top-0.5 h-[9px] w-[9px] rounded-full bg-gold shadow-[0_0_0_2px_var(--bg)]" aria-hidden="true" />}
               </button>
             )}
           </div>
           {!arranging && (
             <p className="mt-2 text-[12.5px] text-muted">
               Agrupado <b className="font-semibold text-ink">{GROUP_NOW[group]}</b>
-              {group !== 'manual' && group !== 'serie' && <> · séries {together ? 'juntas' : 'soltas'}</>}
+              {group !== 'serie' && <> · séries {together ? 'juntas' : 'soltas'}</>}
+              {sort !== 'rec' && <> · {SORT_LABEL[sort].toLowerCase()}</>}
             </p>
           )}
           <Sheet open={organizing} onClose={() => setOrganizing(false)} title="Organizar a estante">
@@ -329,12 +378,19 @@ export function Shelf() {
                 <Chip key={g} on={group === g} onClick={() => setGroup(g)}>{GROUP_LABEL[g]}</Chip>
               ))}
             </div>
-            <div className={`mt-5 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 ${group === 'manual' || group === 'serie' ? 'opacity-50' : ''}`}>
+            <p className="eyebrow mt-5">Ordenar dentro das prateleiras</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {SORTS.map((x) => (
+                <Chip key={x} on={sort === x} onClick={() => setSort(x)}>{SORT_LABEL[x]}</Chip>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-muted">{sort === 'minha' ? 'A ordem que você fez em Arrumar. As séries ficam onde você as colocou.' : 'As séries vêm primeiro, em ordem alfabética.'}</p>
+            <div className={`mt-5 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 ${group === 'serie' ? 'opacity-50' : ''}`}>
               <span className="text-[14px]" id="keep-series">
                 Manter as séries juntas
                 <small className="mt-0.5 block text-xs text-muted">Os volumes ficam lado a lado, em ordem. No agrupamento por status, a série aparece inteira em cada prateleira.</small>
               </span>
-              <button type="button" role="switch" aria-checked={together} aria-labelledby="keep-series" disabled={group === 'manual' || group === 'serie'} onClick={() => setTogether(together ? 'off' : 'on')} className={`switch ${together ? 'on' : ''}`} />
+              <button type="button" role="switch" aria-checked={together} aria-labelledby="keep-series" disabled={group === 'serie'} onClick={() => setTogether(together ? 'off' : 'on')} className={`switch ${together ? 'on' : ''}`} />
             </div>
             <button type="button" onClick={() => setOrganizing(false)} className="mt-5 h-12 w-full rounded-full bg-accent font-semibold text-on-accent">Pronto</button>
           </Sheet>
@@ -351,6 +407,7 @@ export function Shelf() {
             <option value="aut">Autor</option>
             <option value="nota">Nota</option>
             <option value="prog">Progresso</option>
+            <option value="minha">Minha ordem</option>
           </select>
         </div>
       )}
@@ -370,10 +427,10 @@ export function Shelf() {
         <>
           {arranging && (
             <p className="mt-3.5 rounded-lg bg-accent-soft px-3 py-2.5 text-sm">
-              Toque num livro para pegá-lo. Depois toque no livro que deve ficar à direita dele, ou em Fim.
+              {lifted ? 'Agora toque no livro que deve ficar à direita, ou em Fim da prateleira.' : 'Nada saiu do lugar. Toque num livro para pegá-lo; num volume de série, a série inteira vem junto.'}
             </p>
           )}
-          {shelvesOf.map(({ name, slots, count }) => !arranging && (status === 'emprestados' || (group === 'status' && name === LOANS)) ? (
+          {shelvesOf.filter((g) => !arranging || g.name !== LOANS).map(({ name, slots, count }) => (status === 'emprestados' || (group === 'status' && name === LOANS)) ? (
             <section key={name}>
               <div className="mb-2 mt-[18px] flex items-baseline justify-between">
                 <h2 className="font-serif text-[19px] italic text-wood-ink">{name}</h2>
@@ -413,12 +470,12 @@ export function Shelf() {
               ) : (
               <div className={`case ${mode === 'spine' ? 'case-spines' : 'case-covers'}`} style={mode === 'spine' ? undefined : coverRh}>
                 {slots.map((x) => slotEl(x, name))}
-                {arranging && (
-                  <button type="button" onClick={moveToEnd} className="case-slot w-10 items-center justify-center rounded-md border-[1.5px] border-dashed border-muted text-[11px] text-muted">
-                    Fim
-                  </button>
-                )}
               </div>
+              )}
+              {arranging && lifted?.shelf === name && (
+                <button type="button" onClick={() => moveToEnd(name)} className="mt-2 h-11 w-full rounded-lg border-[1.5px] border-dashed border-muted text-[13px] font-semibold text-muted">
+                  Fim da prateleira
+                </button>
               )}
             </section>
           ))}

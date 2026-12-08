@@ -180,8 +180,9 @@ const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0))
  * later series that fits it whole; when none does, other books of the shelf, picked in a fixed shuffled order
  * (the same until the shelf changes). After the series, the other books follow in the shelf's own order.
  */
-export function packRows(slots: Slot[], opts: { width: number; gap: number; widthOf: (s: Slot) => number; salt: string }): RowItem[][] {
+export function packRows(slots: Slot[], opts: { width: number; gap: number; widthOf: (s: Slot) => number; salt: string; ordered?: boolean }): RowItem[][] {
   const { width, gap, widthOf } = opts
+  if (opts.ordered) return packInOrder(slots, opts)
   // split the shelf into runs of a series and loose books
   const runs: { key: string; name: string; slots: Slot[] }[] = []
   const loose: Slot[] = []
@@ -245,6 +246,65 @@ export function packRows(slots: Slot[], opts: { width: number; gap: number; widt
     const w = widthOf(s)
     if (row.length && w > room()) close()
     add({ kind: 'one', slot: s }, w)
+  }
+  close()
+  return rows
+}
+
+/** Splits a shelf into its series runs and loose books, in the order they stand. */
+function unitsOf(slots: Slot[]) {
+  const out: ({ kind: 'one'; slot: Slot } | { kind: 'run'; key: string; name: string; slots: Slot[] })[] = []
+  for (const s of slots) {
+    const last = out[out.length - 1]
+    if (s.series && last?.kind === 'run' && last.key === s.series.key && !s.series.first) last.slots.push(s)
+    else out.push(s.series ? { kind: 'run', key: s.series.key, name: s.series.name, slots: [s] } : { kind: 'one', slot: s })
+  }
+  return out
+}
+
+/**
+ * The reader's own order ("Minha ordem"): everything stands where they put it. A series still never breaks
+ * (unless it has more than five places); when it does not fit the end of a row it goes down whole, and that
+ * space takes the next loose books, further along, that fit it.
+ */
+function packInOrder(slots: Slot[], opts: { width: number; gap: number; widthOf: (s: Slot) => number }): RowItem[][] {
+  const { width, gap, widthOf } = opts
+  const span = (l: Slot[]) => Math.max(RUN_MIN, l.reduce((t, s) => t + widthOf(s), 0) + Math.max(0, l.length - 1) * gap)
+  const left = unitsOf(slots)
+  const rows: RowItem[][] = []
+  let row: RowItem[] = []
+  let used = 0
+  const room = () => width - used - (row.length ? gap : 0)
+  const add = (item: RowItem, w: number) => { used += (row.length ? gap : 0) + w; row.push(item) }
+  const close = () => { if (row.length) rows.push(row); row = []; used = 0 }
+  let cont = false
+  while (left.length) {
+    const u = left[0]
+    if (u.kind === 'one') {
+      const w = widthOf(u.slot)
+      if (row.length && w > room()) close()
+      add({ kind: 'one', slot: u.slot }, w)
+      left.shift()
+      continue
+    }
+    if (span(u.slots) <= room()) { add({ kind: 'run', slots: u.slots, key: u.key, name: u.name, cont }, span(u.slots)); left.shift(); cont = false; continue }
+    if (row.length) {
+      // the series goes down whole: the end of this row takes loose books further on that fit
+      for (let i = 1; i < left.length; i++) {
+        const v = left[i]
+        if (v.kind === 'one' && widthOf(v.slot) <= room()) { add({ kind: 'one', slot: v.slot }, widthOf(v.slot)); left.splice(i, 1); i-- }
+      }
+      close()
+      continue
+    }
+    // wider than a whole row: as many volumes as fit, the rest on the next row
+    let k = 0
+    while (k < u.slots.length && span(u.slots.slice(0, k + 1)) <= room()) k++
+    k = Math.max(k, 1)
+    add({ kind: 'run', slots: u.slots.slice(0, k), key: u.key, name: u.name, cont }, span(u.slots.slice(0, k)))
+    left[0] = { ...u, slots: u.slots.slice(k) }
+    cont = true
+    close()
   }
   close()
   return rows
