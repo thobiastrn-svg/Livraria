@@ -122,7 +122,7 @@ export function Home() {
       )}
 
       {books.length > 0 && (
-        <section className="exlibris relative mt-[22px] px-5 pb-3.5 pt-[18px] text-center lg:max-w-xl">
+        <section className="exlibris relative mt-[22px] px-4 pb-3.5 pt-[18px] text-center lg:max-w-xl">
           {bookYear && bookYearCount > 0 && (
             <Link to={`/anuario/${bookYear}`} className="wax-seal" aria-label={`Abrir o anuário de ${bookYear}`}>
               <span>Anuário<b>{bookYear}</b></span>
@@ -131,11 +131,11 @@ export function Home() {
           <Link to={goal ? '/numeros' : '/ajustes?secao=meta'} className="block" aria-label={goal ? `${done} de ${goal} livros lidos em ${year}` : `${done} livros lidos em ${year}`}>
             <p className="font-serif text-[13px] italic text-faint">— Ex libris · {year} —</p>
             <p className="mt-1.5 flex items-baseline justify-center gap-2">
-              <span className="font-serif text-[56px] leading-none tabular-nums">{shown ?? done}</span>
-              <span className="font-serif text-[20px] text-faint">{goal ? `de ${goal} livros` : done === 1 ? 'livro lido' : 'livros lidos'}</span>
+              <span className="font-serif text-[54px] leading-none tabular-nums">{shown ?? done}</span>
+              <span className="font-serif text-[19px] text-faint">{goal ? `de ${goal} livros` : done === 1 ? 'livro lido' : 'livros lidos'}</span>
             </p>
             {(filled.length > 0 || emptySlots > 0) && (
-              <div className="mx-auto mt-3.5 w-fit min-w-[170px]" aria-hidden="true">
+              <div className="mx-auto mt-3 w-fit min-w-[170px]" aria-hidden="true">
                 <div className="flex h-[22px] items-end justify-center gap-[3px]">
                   {filled.map((b, i) => (
                     <i key={b.id} className="mini-spine mv-drop" style={{ height: SPINE_H[i % SPINE_H.length], background: bookColors(b.title, b.spine_color)[0], animationDelay: `${150 + i * 55}ms` }} />
@@ -145,32 +145,32 @@ export function Home() {
                 <div className="h-[2px] rounded-[1px] bg-wood-ink" />
               </div>
             )}
-            <p className="mt-2.5 text-[13px] text-muted">{goalLine}</p>
+            <p className="mt-[9px] text-[13px] text-muted">{goalLine}</p>
           </Link>
           <div className="exlibris-stats">
             <div>
               <Link to="/numeros" className="block">
-                <span className="eyebrow block text-[10.5px]">Páginas em {year}</span>
-                <span className="mt-1 block font-serif text-[24px] leading-none tabular-nums">{pagesYear.toLocaleString('pt-BR')}</span>
+                <span className="xs-label">Páginas em {year}</span>
+                <span className="xs-num tabular-nums">{pagesYear.toLocaleString('pt-BR')}</span>
               </Link>
               {missingPages > 0 && (
-                <Link to="/completar" className="mt-1.5 block text-[11.5px] leading-snug text-muted underline decoration-dotted underline-offset-2">
+                <Link to="/completar" className="xs-fix">
                   {missingPages} {missingPages === 1 ? 'livro sem nº de páginas' : 'livros sem nº de páginas'}
                 </Link>
               )}
             </div>
             <Link to="/numeros?secao=diario" className="block" aria-label={`Sequência de ${st.count} ${st.count === 1 ? 'dia' : 'dias'}. Abrir o diário de leitura`}>
-              <span className="eyebrow block text-[10.5px]">Sequência</span>
-              <span className="mt-1 flex items-baseline gap-1.5 font-serif text-[24px] leading-none">
-                {st.count}<span className="font-sans text-[12px] text-muted">{st.count === 1 ? 'dia' : 'dias'}</span>
+              <span className="xs-label">Sequência</span>
+              <span className="xs-num">
+                {st.count} <small>{st.count === 1 ? 'dia' : 'dias'}</small>
               </span>
-              <span className="mt-2 flex gap-[5px]">
+              <span className="xs-wk">
                 {st.last7.map((on, i) => {
                   const d = new Date(now)
                   d.setDate(now.getDate() - 6 + i)
                   return (
-                    <span key={i} className="grid justify-items-center gap-0.5 text-[9.5px] font-semibold text-faint">
-                      <i className={`block h-[9px] w-[9px] rounded-full ${on ? 'bg-seal' : 'border border-line-strong'}`} />
+                    <span key={i}>
+                      <i className={on ? 'on' : ''} />
                       {WEEKDAYS[d.getDay()]}
                     </span>
                   )
@@ -178,7 +178,7 @@ export function Home() {
               </span>
             </Link>
             {st.count > 0 && !st.activeToday && (
-              <p className="col-span-2 mt-2.5 font-serif text-[13px] italic text-seal">Leia um pouco hoje para não perder a sequência.</p>
+              <p className="xs-warn">Leia um pouco hoje para não perder a sequência.</p>
             )}
           </div>
         </section>
