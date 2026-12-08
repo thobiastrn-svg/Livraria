@@ -34,6 +34,7 @@ export function SeriesPage() {
   const navigate = useNavigate()
   const s = useMemo(() => seriesOf(books).get(seriesKey(decodeURIComponent(key))), [books, key])
   const [editTotal, setEditTotal] = useState<string | null>(null)
+  const [editName, setEditName] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [q, setQ] = useState('')
 
@@ -69,6 +70,21 @@ export function SeriesPage() {
     const n = editTotal?.trim() ? Math.round(Number(editTotal)) : null
     if (n != null && (!Number.isFinite(n) || n < 1 || n > 500)) return toast('O total deve ser um número de 1 a 500.')
     if (await updateBooks(s.books.map((b) => b.id), { series_total: n })) { setEditTotal(null); toast(n ? `${s.name}: ${n} volumes` : 'Total de volumes apagado') }
+  }
+
+  // a new name for the whole series, on every volume at once
+  const saveName = async () => {
+    const name = editName?.replace(/\s+/g, ' ').trim() ?? ''
+    if (!name) return toast('Escreva o nome da série.')
+    if (name.length > 120) return toast('O nome da série pode ter até 120 letras.')
+    if (name === s.name) return setEditName(null)
+    const other = seriesOf(books).get(seriesKey(name))
+    const joins = other && other.key !== s.key
+    if (await updateBooks(s.books.map((b) => b.id), { series_name: name })) {
+      setEditName(null)
+      toast(joins ? `Os livros se juntaram à série ${other!.name}, que já estava na estante.` : `A série agora se chama ${name}`)
+      navigate(`/serie/${encodeURIComponent(seriesKey(name))}`, { replace: true })
+    }
   }
 
   // books of the shelf that could join: same author first
@@ -128,7 +144,26 @@ export function SeriesPage() {
         ))}
       </ol>
 
-      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-3">
+      <div className="mt-4 rounded-xl border border-line bg-surface px-3.5 py-3">
+        {editName === null ? (
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0 text-[14px]">Nome da série<small className="mt-0.5 block truncate text-xs text-muted">{s.name}</small></span>
+            <button type="button" onClick={() => setEditName(s.name)} className="text-[15px] font-semibold text-accent">Renomear</button>
+          </div>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); void saveName() }}>
+            <label className="text-[14px]" htmlFor="series-name">Nome da série</label>
+            <input id="series-name" className="field mt-1.5" value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus autoComplete="off" />
+            <small className="mt-1.5 block text-xs text-muted">Muda o nome em todos os {s.books.length} {s.books.length === 1 ? 'livro' : 'livros'} da série.</small>
+            <div className="mt-2.5 flex justify-end gap-2">
+              <button type="button" onClick={() => setEditName(null)} className="h-10 rounded-full px-3.5 text-sm font-semibold text-muted">Cancelar</button>
+              <button type="submit" className="h-10 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent">Salvar</button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-3">
         <span className="text-[14px]">Volumes da série<small className="mt-0.5 block text-xs text-muted">{s.total ? `Você definiu: ${s.total}` : 'Sem total: só os buracos na numeração aparecem como faltando'}</small></span>
         {editTotal === null ? (
           <button type="button" onClick={() => setEditTotal(s.total ? String(s.total) : '')} className="text-[15px] font-semibold text-accent">{s.total ? 'Editar' : 'Definir'}</button>
