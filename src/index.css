@@ -660,14 +660,14 @@ main header h1 { animation: soak 1.5s ease-out both; }
 .diary-day.is-picked { transform: scale(1.12); box-shadow: 0 0 0 2px var(--accent); }
 
 /* Início: pages and streak inside the year's ex libris, under a dashed gold line */
-.exlibris-stats { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-top: 12px; padding-top: 11px; border-top: 1px dashed color-mix(in srgb, var(--gold) 40%, transparent); text-align: left; }
+.exlibris-stats { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-top: 12px; padding-top: 11px; border-top: 1px dashed color-mix(in srgb, var(--gold) 40%, transparent); text-align: center; }
 .exlibris-stats > * { padding: 0 6px; }
-.exlibris-stats > :nth-child(2) { border-left: 1px solid var(--line); padding-left: 12px; }
+.exlibris-stats > :nth-child(2) { border-left: 1px solid var(--line); }
 .xs-label { display: block; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .xs-num { display: block; margin-top: 3px; font: 400 23px/1.1 var(--font-serif); }
 .xs-num small { font: 400 12px var(--font-sans); color: var(--muted); }
 .xs-fix { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); text-decoration: underline dotted; text-underline-offset: 2px; }
-.xs-wk { display: flex; gap: 5px; margin-top: 5px; }
+.xs-wk { display: flex; justify-content: center; gap: 5px; margin-top: 5px; }
 .xs-wk > span { display: grid; justify-items: center; gap: 2px; font: 600 9px var(--font-sans); color: var(--faint); }
 .xs-wk i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line); }
 .xs-wk i.on { background: var(--seal); border-color: var(--seal); }
