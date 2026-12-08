@@ -648,3 +648,27 @@ main header h1 { animation: soak 1.5s ease-out both; }
 /* barcode reader: a red line sweeps the guide box */
 .scan-line { animation: scan-sweep 1.8s ease-in-out infinite; box-shadow: 0 0 8px #e08a7e; }
 @keyframes scan-sweep { 0%, 100% { transform: translateY(-46px); } 50% { transform: translateY(46px); } }
+
+/* the reading diary in Números: days read in sealing-wax red, deeper for more pages */
+.diary-day { height: 36px; border-radius: 50%; font: 500 13px/1 var(--font-sans); color: var(--ink); display: grid; place-items: center; transition: transform .15s; }
+.diary-day:disabled { color: var(--faint); opacity: .5; }
+.diary-day.lv-1 { background: color-mix(in srgb, var(--seal) 18%, transparent); }
+.diary-day.lv-2 { background: color-mix(in srgb, var(--seal) 35%, transparent); }
+.diary-day.lv-3 { background: color-mix(in srgb, var(--seal) 60%, transparent); color: #fff; }
+.diary-day.lv-4 { background: var(--seal); color: #fff; }
+.diary-day.is-today { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.diary-day.is-picked { transform: scale(1.12); box-shadow: 0 0 0 2px var(--accent); }
+
+/* Início: pages and streak inside the year's ex libris, under a dashed gold line */
+.exlibris-stats { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-top: 12px; padding-top: 11px; border-top: 1px dashed color-mix(in srgb, var(--gold) 40%, transparent); text-align: left; }
+.exlibris-stats > :nth-child(2) { border-left: 1px solid var(--line); padding-left: 12px; }
+.exlibris-stats > :first-child { padding-right: 8px; }
+/* the yearbook: a wax seal pressed on the corner of the card */
+.wax-seal { position: absolute; z-index: 3; right: -10px; top: -16px; width: 66px; height: 66px; display: grid; place-items: center; text-align: center; transform: rotate(-12deg);
+  background: radial-gradient(circle at 35% 30%, #c8524a, #8c2f2b 55%, #5e1c19); color: #f6d9a6; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .35));
+  clip-path: polygon(50% 0, 61% 4%, 72% 2%, 79% 10%, 90% 12%, 93% 24%, 100% 33%, 97% 45%, 100% 56%, 94% 66%, 95% 78%, 85% 84%, 79% 95%, 67% 95%, 57% 100%, 46% 96%, 35% 100%, 26% 93%, 14% 91%, 10% 80%, 2% 72%, 4% 60%, 0 49%, 5% 38%, 3% 26%, 12% 19%, 16% 8%, 28% 6%, 38% 0); }
+.wax-seal::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; border: 1px solid rgba(246, 217, 166, .55); box-shadow: inset 0 -3px 5px rgba(0, 0, 0, .3), inset 0 2px 3px rgba(255, 255, 255, .2); }
+.wax-seal span { position: relative; font: italic 600 9.5px/1.05 var(--font-serif); }
+.wax-seal b { display: block; margin-top: 1px; font: 600 14px/1 var(--font-serif); font-style: normal; }
+@media (prefers-reduced-motion: no-preference) { :root:not([data-vivos="desligado"]) .wax-seal { animation: seal-press .7s cubic-bezier(.3, 1.5, .5, 1) .6s both; } }
+@keyframes seal-press { from { transform: rotate(-30deg) scale(1.6); opacity: 0; } }

@@ -49,6 +49,22 @@ export function Home() {
   const filled = read.slice(0, MAX_SPINES)
   const emptySlots = goal ? Math.max(0, Math.min(goal - done, MAX_SPINES - filled.length)) : 0
 
+  // the line under the year's shelf: the goal, and the pace you are keeping
+  const dayOfYear = Math.floor((now.getTime() - new Date(year, 0, 1).getTime()) / 86400000) + 1
+  const yearDays = new Date(year, 1, 29).getMonth() === 1 ? 366 : 365
+  const projected = Math.round((done / dayOfYear) * yearDays)
+  const monthsLeft = 12 - now.getMonth()
+  const perMonth = goal ? Math.ceil((goal - done) / monthsLeft) : 0
+  const goalLine = !goal
+    ? 'Toque para definir uma meta de leitura'
+    : done >= goal
+      ? 'Prateleira do ano completa. Que ano de leituras!'
+      : done > 0 && dayOfYear >= 14
+        ? projected >= goal
+          ? `No seu ritmo, você fecha o ano com ${projected} livros, acima da meta.`
+          : `No seu ritmo, você fecha o ano com ${projected} ${projected === 1 ? 'livro' : 'livros'}. ${monthsLeft === 1 ? `${goal - done === 1 ? 'Falta 1' : `Faltam ${goal - done}`} para a meta.` : perMonth === 1 ? 'Falta 1 por mês.' : `Faltam ${perMonth} por mês.`}`
+        : `Faltam ${goal - done} ${goal - done === 1 ? 'lombada' : 'lombadas'} para completar a prateleira do ano`
+
   // the year's number counts up once the shelf has loaded
   const [shown, setShown] = useState<number | null>(null)
   const counted = useRef(false)
@@ -106,41 +122,66 @@ export function Home() {
       )}
 
       {books.length > 0 && (
-        <Link to={goal ? '/numeros' : '/ajustes?secao=meta'} className="exlibris mt-[22px] block px-5 py-[18px] text-center lg:max-w-xl" aria-label={goal ? `${done} de ${goal} livros lidos em ${year}` : `${done} livros lidos em ${year}`}>
-          <p className="font-serif text-[13px] italic text-faint">— Ex libris · {year} —</p>
-          <p className="mt-1.5 flex items-baseline justify-center gap-2">
-            <span className="font-serif text-[56px] leading-none tabular-nums">{shown ?? done}</span>
-            <span className="font-serif text-[20px] text-faint">{goal ? `de ${goal} livros` : done === 1 ? 'livro lido' : 'livros lidos'}</span>
-          </p>
-          {(filled.length > 0 || emptySlots > 0) && (
-            <div className="mx-auto mt-3.5 w-fit min-w-[170px]" aria-hidden="true">
-              <div className="flex h-[22px] items-end justify-center gap-[3px]">
-                {filled.map((b, i) => (
-                  <i key={b.id} className="mini-spine mv-drop" style={{ height: SPINE_H[i % SPINE_H.length], background: bookColors(b.title, b.spine_color)[0], animationDelay: `${150 + i * 55}ms` }} />
-                ))}
-                {Array.from({ length: emptySlots }, (_, i) => <i key={`e${i}`} className={`mini-spine empty ${i === 0 ? 'mv-next' : ''}`} style={{ height: 20 }} />)}
-              </div>
-              <div className="h-[2px] rounded-[1px] bg-wood-ink" />
-            </div>
+        <section className="exlibris relative mt-[22px] px-5 pb-3.5 pt-[18px] text-center lg:max-w-xl">
+          {bookYear && bookYearCount > 0 && (
+            <Link to={`/anuario/${bookYear}`} className="wax-seal" aria-label={`Abrir o anuário de ${bookYear}`}>
+              <span>Anuário<b>{bookYear}</b></span>
+            </Link>
           )}
-          <p className="mt-2.5 text-[13px] text-muted">
-            {goal
-              ? done >= goal
-                ? 'Prateleira do ano completa. Que ano de leituras!'
-                : `Faltam ${goal - done} ${goal - done === 1 ? 'lombada' : 'lombadas'} para completar a prateleira do ano`
-              : 'Toque para definir uma meta de leitura'}
-          </p>
-        </Link>
-      )}
-
-      {bookYear && bookYearCount > 0 && (
-        <Link to={`/anuario/${bookYear}`} className="mv-shine lit relative mt-3 flex items-center justify-between gap-3 overflow-hidden rounded-[4px] bg-surface2 px-5 py-3.5 lg:max-w-xl">
-          <span>
-            <span className="eyebrow block">{bookYear === year ? 'Dezembro chegou' : 'Ano novo, estante nova'}</span>
-            <span className="mt-1 block font-serif text-[18px]">Seu anuário de <i className="text-accent">{bookYear}</i> está pronto</span>
-          </span>
-          <span className="mv-nudge"><Icon name="chev" /></span>
-        </Link>
+          <Link to={goal ? '/numeros' : '/ajustes?secao=meta'} className="block" aria-label={goal ? `${done} de ${goal} livros lidos em ${year}` : `${done} livros lidos em ${year}`}>
+            <p className="font-serif text-[13px] italic text-faint">— Ex libris · {year} —</p>
+            <p className="mt-1.5 flex items-baseline justify-center gap-2">
+              <span className="font-serif text-[56px] leading-none tabular-nums">{shown ?? done}</span>
+              <span className="font-serif text-[20px] text-faint">{goal ? `de ${goal} livros` : done === 1 ? 'livro lido' : 'livros lidos'}</span>
+            </p>
+            {(filled.length > 0 || emptySlots > 0) && (
+              <div className="mx-auto mt-3.5 w-fit min-w-[170px]" aria-hidden="true">
+                <div className="flex h-[22px] items-end justify-center gap-[3px]">
+                  {filled.map((b, i) => (
+                    <i key={b.id} className="mini-spine mv-drop" style={{ height: SPINE_H[i % SPINE_H.length], background: bookColors(b.title, b.spine_color)[0], animationDelay: `${150 + i * 55}ms` }} />
+                  ))}
+                  {Array.from({ length: emptySlots }, (_, i) => <i key={`e${i}`} className={`mini-spine empty ${i === 0 ? 'mv-next' : ''}`} style={{ height: 20 }} />)}
+                </div>
+                <div className="h-[2px] rounded-[1px] bg-wood-ink" />
+              </div>
+            )}
+            <p className="mt-2.5 text-[13px] text-muted">{goalLine}</p>
+          </Link>
+          <div className="exlibris-stats">
+            <div>
+              <Link to="/numeros" className="block">
+                <span className="eyebrow block text-[10.5px]">Páginas em {year}</span>
+                <span className="mt-1 block font-serif text-[24px] leading-none tabular-nums">{pagesYear.toLocaleString('pt-BR')}</span>
+              </Link>
+              {missingPages > 0 && (
+                <Link to="/completar" className="mt-1.5 block text-[11.5px] leading-snug text-muted underline decoration-dotted underline-offset-2">
+                  {missingPages} {missingPages === 1 ? 'livro sem nº de páginas' : 'livros sem nº de páginas'}
+                </Link>
+              )}
+            </div>
+            <Link to="/numeros?secao=diario" className="block" aria-label={`Sequência de ${st.count} ${st.count === 1 ? 'dia' : 'dias'}. Abrir o diário de leitura`}>
+              <span className="eyebrow block text-[10.5px]">Sequência</span>
+              <span className="mt-1 flex items-baseline gap-1.5 font-serif text-[24px] leading-none">
+                {st.count}<span className="font-sans text-[12px] text-muted">{st.count === 1 ? 'dia' : 'dias'}</span>
+              </span>
+              <span className="mt-2 flex gap-[5px]">
+                {st.last7.map((on, i) => {
+                  const d = new Date(now)
+                  d.setDate(now.getDate() - 6 + i)
+                  return (
+                    <span key={i} className="grid justify-items-center gap-0.5 text-[9.5px] font-semibold text-faint">
+                      <i className={`block h-[9px] w-[9px] rounded-full ${on ? 'bg-seal' : 'border border-line-strong'}`} />
+                      {WEEKDAYS[d.getDay()]}
+                    </span>
+                  )
+                })}
+              </span>
+            </Link>
+            {st.count > 0 && !st.activeToday && (
+              <p className="col-span-2 mt-2.5 font-serif text-[13px] italic text-seal">Leia um pouco hoje para não perder a sequência.</p>
+            )}
+          </div>
+        </section>
       )}
 
       {reading.length > 0 && (
@@ -182,38 +223,6 @@ export function Home() {
             — {quoteBook.title}{quote.page != null ? `, p. ${quote.page}` : ''} · {agoPhrase(quote.created_at)}
           </p>
         </Link>
-      )}
-
-      {books.length > 0 && (
-        <section className="mt-8 grid grid-cols-2 gap-3 lg:max-w-xl">
-          <div className="rounded-lg bg-surface p-4">
-            <p className="eyebrow">Páginas em {year}</p>
-            <p className="mt-2 font-serif text-[28px] leading-none">{pagesYear.toLocaleString('pt-BR')}</p>
-            {missingPages > 0 && (
-              <Link to="/completar" className="mt-2 block text-xs leading-snug text-muted underline decoration-dotted underline-offset-2">
-                {missingPages} {missingPages === 1 ? 'livro lido está' : 'livros lidos estão'} sem nº de páginas. Completar
-              </Link>
-            )}
-          </div>
-          <div className="rounded-lg bg-surface p-4">
-            <p className="eyebrow">Sequência</p>
-            <p className="mt-2 flex items-baseline gap-1.5 font-serif text-[28px] leading-none">
-              {st.count}<span className="font-sans text-[13px] text-muted">{st.count === 1 ? 'dia' : 'dias'}</span>
-            </p>
-            <div className="mt-2.5 flex justify-between">
-              {st.last7.map((on, i) => {
-                const d = new Date(now)
-                d.setDate(now.getDate() - 6 + i)
-                return (
-                  <span key={i} className="grid justify-items-center gap-1 text-[10px] font-semibold text-faint">
-                    <i className={`block h-2.5 w-2.5 rounded-full ${on ? 'bg-seal' : 'border border-line-strong'}`} />
-                    {WEEKDAYS[d.getDay()]}
-                  </span>
-                )
-              })}
-            </div>
-          </div>
-        </section>
       )}
 
       <div className="lg:grid lg:grid-cols-2 lg:gap-8">

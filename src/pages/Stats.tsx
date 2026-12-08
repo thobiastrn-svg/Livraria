@@ -1,12 +1,12 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { Empty, PageTitle, ProgressBar, SectionHead } from '../components/ui'
-import { MONTH_INITIALS, MONTH_NAMES, yearOf } from '../lib/dates'
+import { MONTH_INITIALS, MONTH_NAMES, today, yearOf } from '../lib/dates'
 import { streak, yearStats } from '../lib/stats'
-import { FORMAT_LABEL } from '../lib/types'
+import { FORMAT_LABEL, type ReadingDay } from '../lib/types'
 
 function Kpi({ value, label, extra }: { value: string; label: string; extra?: ReactNode }) {
   return (
@@ -57,6 +57,52 @@ function Bars({ rows }: { rows: [string, number][] }) {
   )
 }
 
+/** The reading diary: a month of the year, each day you read marked in sealing-wax red, deeper for more pages. */
+function ReadingCalendar({ days, year }: { days: ReadingDay[]; year: number }) {
+  const now = new Date()
+  const [month, setMonth] = useState(year === now.getFullYear() ? now.getMonth() : 11)
+  const [picked, setPicked] = useState<string | null>(null)
+  useEffect(() => { setMonth(year === now.getFullYear() ? now.getMonth() : 11); setPicked(null) }, [year]) // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = useMemo(() => new Map(days.map((d) => [d.day, d.pages])), [days])
+  const key = (d: number) => `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  const first = new Date(year, month, 1).getDay()
+  const count = new Date(year, month + 1, 0).getDate()
+  const t = today()
+  const inMonth = Array.from({ length: count }, (_, i) => key(i + 1)).filter((k) => pages.has(k))
+  const monthPages = inMonth.reduce((s, k) => s + (pages.get(k) ?? 0), 0)
+  const max = Math.max(1, ...inMonth.map((k) => pages.get(k) ?? 0))
+  const lastMonth = year === now.getFullYear() ? now.getMonth() : 11
+  return (
+    <section id="diario" className="mt-3 scroll-mt-20 rounded-lg bg-surface p-4">
+      <div className="flex items-center justify-between">
+        <button type="button" aria-label="Mês anterior" disabled={month === 0} onClick={() => { setMonth(month - 1); setPicked(null) }} className="grid h-11 w-11 place-items-center rounded-full disabled:opacity-30"><Icon name="back" size={18} /></button>
+        <span className="text-center"><span className="block font-serif text-[19px] first-letter:uppercase">{MONTH_NAMES[month]}</span><small className="text-xs text-muted">Diário de leitura</small></span>
+        <button type="button" aria-label="Próximo mês" disabled={month >= lastMonth} onClick={() => { setMonth(month + 1); setPicked(null) }} className="grid h-11 w-11 rotate-180 place-items-center rounded-full disabled:opacity-30"><Icon name="back" size={18} /></button>
+      </div>
+      <div className="mt-2 grid grid-cols-7 gap-1.5 text-center">
+        {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => <span key={i} className="text-[11px] font-semibold text-faint">{d}</span>)}
+        {Array.from({ length: first }, (_, i) => <span key={`b${i}`} />)}
+        {Array.from({ length: count }, (_, i) => {
+          const k = key(i + 1)
+          const p = pages.get(k)
+          const level = p == null ? 0 : p === 0 ? 1 : 1 + Math.ceil((p / max) * 3)
+          return (
+            <button key={k} type="button" disabled={k > t} onClick={() => setPicked(picked === k ? null : k)} aria-label={`${i + 1} de ${MONTH_NAMES[month]}${p != null ? `, ${p} páginas` : ', sem leitura'}`}
+              className={`diary-day lv-${level} ${k === t ? 'is-today' : ''} ${picked === k ? 'is-picked' : ''}`}>
+              {i + 1}
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-3 text-[13px] text-muted">
+        {picked
+          ? `${Number(picked.slice(8))} de ${MONTH_NAMES[month]}: ${pages.has(picked) ? `${pages.get(picked)} ${pages.get(picked) === 1 ? 'página' : 'páginas'}` : 'sem leitura registrada'}`
+          : inMonth.length ? `${inMonth.length} ${inMonth.length === 1 ? 'dia' : 'dias'} de leitura, ${monthPages.toLocaleString('pt-BR')} páginas. Toque num dia para ver.` : 'Nenhum dia de leitura neste mês.'}
+      </p>
+    </section>
+  )
+}
+
 export function Stats() {
   const { books, goals, days } = useData()
   const thisYear = new Date().getFullYear()
@@ -78,6 +124,15 @@ export function Stats() {
   const formats = st.formats.filter(([, n]) => n > 0).map(([f, n]) => [FORMAT_LABEL[f], n] as [string, number])
 
   const idx = years.indexOf(year)
+
+  // from the Início's streak: straight to the diary
+  const [params] = useSearchParams()
+  const scrolled = useRef(false)
+  useEffect(() => {
+    if (scrolled.current || params.get('secao') !== 'diario') return
+    scrolled.current = true
+    setTimeout(() => document.getElementById('diario')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250)
+  }, [params])
 
   return (
     <>
@@ -133,6 +188,8 @@ export function Stats() {
         <Kpi value={String(daysInYear)} label="dias com leitura" />
         <Kpi value={String(streakNow)} label="sequência atual" extra={<Candle lit={streakNow > 0} />} />
       </section>
+
+      <ReadingCalendar days={days} year={year} />
 
       {st.read.length === 0 ? (
         <Empty>Nenhum livro concluído em {year}. Marque um livro como “Lido” e ele aparece aqui.</Empty>
