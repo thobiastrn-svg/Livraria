@@ -188,7 +188,7 @@ export function Shelf() {
 
   /** One place on the shelf: a book (spine or cover), or the dashed place of a missing volume. */
   const slotEl = (x: Slot, name: string) => x.kind === 'gap' ? (
-                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} width={coverW} onTap={() => arranging ? pick(seriesIds(x.series.key), name) : navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
+                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} width={coverW} onTap={() => arranging ? pick(seriesIds(x.series.key, name), name) : navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
                 ) : mode === 'spine' ? (
                   <SpineSlot key={x.book.id} flipId={x.other ? `${name}~${x.book.id}` : x.book.id} book={x.book} series={x.series} other={x.other} lifted={!!lifted?.ids.includes(x.book.id)} onTap={(e) => tap(x.book, e, name, x.series?.key)} />
                 ) : (
@@ -199,10 +199,13 @@ export function Shelf() {
                   </button>
                 )
 
-  // the books of a series, as they stand in the order
-  const seriesIds = (key: string) => books.filter((b) => seriesKey(b.series_name) === key).map((b) => b.id)
   // the books standing on a shelf now (not the ink sketches of other shelves)
   const shelfIds = (name: string) => shelvesOf.find((g) => g.name === name)?.slots.flatMap((x) => (x.kind === 'book' && !x.other ? [x.book.id] : [])) ?? []
+  // the volumes of a series that stand on this shelf: moving them leaves the other shelves as they were
+  const seriesIds = (key: string, shelf: string) => {
+    const mine = new Set(shelfIds(shelf))
+    return books.filter((b) => mine.has(b.id) && seriesKey(b.series_name) === key).map((b) => b.id)
+  }
 
   // Arrumar starts from what is on screen: the same shelves, rows and series, now in the reader's hands
   const startArranging = () => {
@@ -291,7 +294,7 @@ export function Shelf() {
       }
       return navigate(`/livro/${b.id}`)
     }
-    pick(series ? seriesIds(series) : [b.id], shelf)
+    pick(series ? seriesIds(series, shelf) : [b.id], shelf)
   }
 
   const viewIcons: [View, IconName, string][] = [['case', 'case', 'Estante'], ['grid', 'grid', 'Grade'], ['list', 'list', 'Lista']]
