@@ -161,3 +161,85 @@ export function guessFromShelf(book: { title: string; authors?: string | null },
   const n = s.missing[0] ?? null
   return { name: s.name, number: n, why: `Mesmo autor de ${s.name}, que já está na sua estante` }
 }
+
+// ---------- rows: series first, whole, the rest of a row filled with other books ----------
+
+/** One row of a shelf: loose books and runs of a series (a run carries its name; `cont` when it goes on from the row above). */
+export type RowItem = { kind: 'one'; slot: Slot } | { kind: 'run'; slots: Slot[]; key: string; name: string; cont: boolean }
+
+/** A series of up to this many places never breaks from one row to the next. */
+const KEEP_WHOLE = 5
+/** The narrowest a run may be, so its name plate can be read. */
+export const RUN_MIN = 64
+
+const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+
+/**
+ * Lays a shelf out in rows `width` wide. The series come first, in alphabetical order, each whole on one row
+ * (unless it has more than five places, or does not fit even an empty row). When the next series does not fit
+ * what is left of a row, that space takes other books of the shelf, picked in a fixed shuffled order (the same
+ * until the shelf changes). After the series, the other books follow in the shelf's own order.
+ */
+export function packRows(slots: Slot[], opts: { width: number; gap: number; widthOf: (s: Slot) => number; salt: string }): RowItem[][] {
+  const { width, gap, widthOf } = opts
+  // split the shelf into runs of a series and loose books
+  const runs: { key: string; name: string; slots: Slot[] }[] = []
+  const loose: Slot[] = []
+  for (const s of slots) {
+    const ser = s.series
+    if (!ser) { loose.push(s); continue }
+    const last = runs[runs.length - 1]
+    if (last && last.key === ser.key && !ser.first) last.slots.push(s)
+    else runs.push({ key: ser.key, name: ser.name, slots: [s] })
+  }
+  if (!runs.length) return [loose.map((slot) => ({ kind: 'one', slot }))]
+  runs.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+
+  const span = (l: Slot[]) => Math.max(RUN_MIN, l.reduce((t, s) => t + widthOf(s), 0) + Math.max(0, l.length - 1) * gap)
+  const rows: RowItem[][] = []
+  let row: RowItem[] = []
+  let used = 0
+  const room = () => width - used - (row.length ? gap : 0)
+  const add = (item: RowItem, w: number) => { used += (row.length ? gap : 0) + w; row.push(item) }
+  const close = () => { if (row.length) rows.push(row); row = []; used = 0 }
+  const id = (s: Slot) => (s.kind === 'book' ? s.book.id : `gap${s.n}`)
+  // the books that may fill the end of a row, in an order that stays put while the shelf stays the same
+  const fillers = [...loose].sort((a, b) => hashOf(opts.salt + id(a)) - hashOf(opts.salt + id(b)))
+  const taken = new Set<Slot>()
+  const fill = () => {
+    for (const s of fillers) {
+      if (taken.has(s)) continue
+      const w = widthOf(s)
+      if (w <= room()) { add({ kind: 'one', slot: s }, w); taken.add(s) }
+    }
+  }
+
+  for (const r of runs) {
+    let rest = r.slots
+    let cont = false
+    while (rest.length) {
+      if (span(rest) <= room()) { add({ kind: 'run', slots: rest, key: r.key, name: r.name, cont }, span(rest)); break }
+      // a short series goes down whole to the next row (it breaks only when it does not fit even an empty row)
+      if (row.length && !cont && rest.length <= KEEP_WHOLE) { fill(); close(); continue }
+      // as many volumes as fit here; the rest go on in the next row
+      let k = 0
+      while (k < rest.length && span(rest.slice(0, k + 1)) <= room()) k++
+      if (k === 0 && row.length) { fill(); close(); continue }
+      k = Math.max(k, 1)
+      add({ kind: 'run', slots: rest.slice(0, k), key: r.key, name: r.name, cont }, span(rest.slice(0, k)))
+      rest = rest.slice(k)
+      cont = true
+      fill()
+      close()
+    }
+  }
+  // the other books, in the shelf's order
+  for (const s of loose) {
+    if (taken.has(s)) continue
+    const w = widthOf(s)
+    if (row.length && w > room()) close()
+    add({ kind: 'one', slot: s }, w)
+  }
+  close()
+  return rows
+}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
@@ -11,7 +11,7 @@ import { pct, surname } from '../lib/stats'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, money, owned, type Book, type Format, type Status } from '../lib/types'
 import { usePref } from '../lib/usePref'
 import { agoLabel, progressLabel } from '../lib/loans'
-import { arrange, numLabel, seriesOf, type Slot, type SlotSeries } from '../lib/series'
+import { arrange, numLabel, packRows, seriesOf, type RowItem, type Slot, type SlotSeries } from '../lib/series'
 import { Sheet } from '../components/Sheet'
 import { OPEN_LOAN } from '../lib/types'
 
@@ -28,6 +28,10 @@ const GROUP_LABEL: Record<Group, string> = { status: 'Por status', cat: 'Categor
 const GROUP_NOW: Record<Group, string> = { status: 'por status', cat: 'por categoria', aut: 'por autor', cor: 'por cor', serie: 'por série', custom: 'por minhas estantes', manual: 'em minha ordem' }
 const TOGETHER = ['on', 'off'] as const
 const HEIGHTS = [118, 128, 108, 132, 122, 114]
+/** A spine is as thick as the book is long. */
+const spineWidth = (b: Book) => Math.round(17 + (Math.min(b.pages ?? 280, 700) / 700) * 28)
+/** Each place on the shelf, by how the books stand: spines (with a 3px gap) or covers (8px). */
+const slotWidth = (x: Slot, spine: boolean) => (spine ? (x.kind === 'gap' ? 22 : spineWidth(x.book)) : 66)
 const LOANS = 'Emprestados'
 const LOANS_OUT = 'Fora de casa'
 const loanedAgo = agoLabel
@@ -147,11 +151,45 @@ export function Shelf() {
   }, [arranging, order, books, filtered, group, shelves, links, status])
 
   // each shelf laid out: series together, and in the status grouping the whole series with the others marked
-  const shelvesOf = useMemo((): { name: string; slots: Slot[]; count: number }[] => groups.map(([name, list]) => {
+  const shelvesOf = useMemo((): { name: string; slots: Slot[]; count: number; packed: boolean }[] => groups.map(([name, list]) => {
     const st = group === 'status' && !arranging ? STATUS_ORDER.find((x) => STATUS_LABEL[x] === name) : undefined
     const keep = !arranging && name !== LOANS && status !== 'emprestados' && group !== 'manual' && (together || group === 'serie')
-    return { name, slots: arrange(list, { together: keep, pool: st ? pool : undefined, shelfStatus: st }), count: list.length }
+    // series first, whole, on their own rows (not when the shelf is the series itself)
+    return { name, slots: arrange(list, { together: keep, pool: st ? pool : undefined, shelfStatus: st }), count: list.length, packed: keep && group !== 'serie' }
   }), [groups, group, arranging, status, together, pool])
+
+  // how wide a row of the bookcase is, to know where each row ends
+  const listRef = useRef<HTMLDivElement>(null)
+  const [caseWidth, setCaseWidth] = useState(0)
+  useEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setCaseWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const rowsOf = useMemo(() => {
+    const spine = mode === 'spine'
+    const m = new Map<string, RowItem[][]>()
+    if (caseWidth > 0) for (const sh of shelvesOf) {
+      // the case has 10px of padding on each side
+      if (sh.packed && sh.slots.some((x) => x.series)) m.set(sh.name, packRows(sh.slots, { width: caseWidth - 21, gap: spine ? 3 : 8, widthOf: (x) => slotWidth(x, spine), salt: sh.name }))
+    }
+    return m
+  }, [shelvesOf, caseWidth, mode])
+
+  /** One place on the shelf: a book (spine or cover), or the dashed place of a missing volume. */
+  const slotEl = (x: Slot, name: string) => x.kind === 'gap' ? (
+                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} onTap={() => navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
+                ) : mode === 'spine' ? (
+                  <SpineSlot key={x.book.id} flipId={x.other ? `${name}~${x.book.id}` : x.book.id} book={x.book} series={x.series} other={x.other} lifted={lifted === x.book.id} onTap={(e) => tap(x.book, e)} />
+                ) : (
+                  <button key={x.book.id} data-flip={x.other ? `${name}~${x.book.id}` : x.book.id} type="button" onClick={(e) => tap(x.book, e)} aria-label={`${x.book.title}${x.other ? `, ${STATUS_LABEL[x.other]}` : ''}`} className={`case-slot ${lifted === x.book.id ? 'lifted' : ''}`}>
+                    {x.other ? <SketchCover book={x.book} status={x.other} /> : x.book.status === 'quero_comprar' ? <span className="wish-cover"><Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} /></span> : <Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} />}
+                    {x.series && x.book.series_number != null && <i className="vol-num cover-num">{numLabel(x.book.series_number)}</i>}
+                    {x.series && <SeriesCord s={x.series} />}
+                  </button>
+                )
 
   const startArranging = () => {
     setGroup('manual')
@@ -168,7 +206,6 @@ export function Shelf() {
   }
 
   // when the filter, grouping or order changes, the books slide to their new places
-  const listRef = useRef<HTMLDivElement>(null)
   const rects = useRef<Rects>(new Map())
   const flipKey = `${view}|${mode}|${status}|${format}|${group}|${sort}|${query}|${arranging}|${order.join()}`
   const lastKey = useRef(flipKey)
@@ -356,24 +393,30 @@ export function Shelf() {
                 <h2 className="font-serif text-[19px] italic text-wood-ink">{name}</h2>
                 <span className="text-[13px] text-muted">{count} {count === 1 ? 'livro' : 'livros'}{wishTotal(name, slots)}</span>
               </div>
+              {rowsOf.get(name) ? (
+                <div className={`case case-packed ${mode === 'spine' ? 'case-spines' : 'case-covers'}`}>
+                  {rowsOf.get(name)!.map((row, i) => (
+                    <div key={i} className="case-row">
+                      {row.map((it) => it.kind === 'one' ? slotEl(it.slot, name) : (
+                        <div key={`run-${it.key}-${it.cont ? 'c' : 'a'}`} className="series-run">
+                          {it.slots.map((x) => slotEl(x, name))}
+                          <i className="run-cord" aria-hidden="true" />
+                          <span className="run-plate" aria-hidden="true">{it.name}{it.cont && <small> (continua)</small>}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : (
               <div className={`case ${mode === 'spine' ? 'case-spines' : 'case-covers'}`}>
-                {slots.map((x) => x.kind === 'gap' ? (
-                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} onTap={() => navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
-                ) : mode === 'spine' ? (
-                  <SpineSlot key={x.book.id} flipId={x.other ? `${name}~${x.book.id}` : x.book.id} book={x.book} series={x.series} other={x.other} lifted={lifted === x.book.id} onTap={(e) => tap(x.book, e)} />
-                ) : (
-                  <button key={x.book.id} data-flip={x.other ? `${name}~${x.book.id}` : x.book.id} type="button" onClick={(e) => tap(x.book, e)} aria-label={`${x.book.title}${x.other ? `, ${STATUS_LABEL[x.other]}` : ''}`} className={`case-slot ${lifted === x.book.id ? 'lifted' : ''}`}>
-                    {x.other ? <SketchCover book={x.book} status={x.other} /> : x.book.status === 'quero_comprar' ? <span className="wish-cover"><Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} /></span> : <Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} />}
-                    {x.series && x.book.series_number != null && <i className="vol-num cover-num">{numLabel(x.book.series_number)}</i>}
-                    {x.series && <SeriesCord s={x.series} />}
-                  </button>
-                ))}
+                {slots.map((x) => slotEl(x, name))}
                 {arranging && (
                   <button type="button" onClick={moveToEnd} className="case-slot w-10 items-center justify-center rounded-md border-[1.5px] border-dashed border-muted text-[11px] text-muted">
                     Fim
                   </button>
                 )}
               </div>
+              )}
             </section>
           ))}
           {!arranging && (
@@ -425,7 +468,7 @@ export function Shelf() {
 
 function SpineSlot({ book, lifted, onTap, series, other, flipId }: { flipId?: string; book: Book; lifted: boolean; onTap: (e: MouseEvent<HTMLElement>) => void; series?: SlotSeries; other?: Status }) {
   const [c1, c2] = bookColors(book.title, book.spine_color)
-  const width = Math.round(17 + (Math.min(book.pages ?? 280, 700) / 700) * 28)
+  const width = spineWidth(book)
   const height = HEIGHTS[seed(book.id) % HEIGHTS.length]
   const style = { width, '--c1': c1, '--c2': c2 } as CSSProperties
   return (
