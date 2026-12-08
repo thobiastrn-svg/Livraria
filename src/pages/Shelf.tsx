@@ -31,7 +31,7 @@ const HEIGHTS = [118, 128, 108, 132, 122, 114]
 /** A spine is as thick as the book is long. */
 const spineWidth = (b: Book) => Math.round(17 + (Math.min(b.pages ?? 280, 700) / 700) * 28)
 /** Each place on the shelf, by how the books stand: spines (with a 3px gap) or covers (8px). */
-const slotWidth = (x: Slot, spine: boolean) => (spine ? (x.kind === 'gap' ? 22 : spineWidth(x.book)) : 66)
+const slotWidth = (x: Slot, spine: boolean, cover: number) => (spine ? (x.kind === 'gap' ? 22 : spineWidth(x.book)) : cover)
 const LOANS = 'Emprestados'
 const LOANS_OUT = 'Fora de casa'
 const loanedAgo = agoLabel
@@ -168,24 +168,27 @@ export function Shelf() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  // covers: six to a row on a phone, never wider than 66px
+  const coverW = caseWidth ? Math.max(40, Math.min(66, Math.floor((caseWidth - 21 - 5 * 8) / 6))) : 66
+  const coverRh = { '--rh': `${Math.round(coverW * 1.5) + 13}px` } as CSSProperties
   const rowsOf = useMemo(() => {
     const spine = mode === 'spine'
     const m = new Map<string, RowItem[][]>()
     if (caseWidth > 0) for (const sh of shelvesOf) {
       // the case has 10px of padding on each side
-      if (sh.packed && sh.slots.some((x) => x.series)) m.set(sh.name, packRows(sh.slots, { width: caseWidth - 21, gap: spine ? 3 : 8, widthOf: (x) => slotWidth(x, spine), salt: sh.name }))
+      if (sh.packed && sh.slots.some((x) => x.series)) m.set(sh.name, packRows(sh.slots, { width: caseWidth - 21, gap: spine ? 3 : 8, widthOf: (x) => slotWidth(x, spine, coverW), salt: sh.name }))
     }
     return m
-  }, [shelvesOf, caseWidth, mode])
+  }, [shelvesOf, caseWidth, mode, coverW])
 
   /** One place on the shelf: a book (spine or cover), or the dashed place of a missing volume. */
   const slotEl = (x: Slot, name: string) => x.kind === 'gap' ? (
-                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} onTap={() => navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
+                  <GapSlot key={`${name}-${x.series.key}-${x.n}`} n={x.n} series={x.series} spine={mode === 'spine'} width={coverW} onTap={() => navigate(`/serie/${encodeURIComponent(x.series.key)}`)} />
                 ) : mode === 'spine' ? (
                   <SpineSlot key={x.book.id} flipId={x.other ? `${name}~${x.book.id}` : x.book.id} book={x.book} series={x.series} other={x.other} lifted={lifted === x.book.id} onTap={(e) => tap(x.book, e)} />
                 ) : (
                   <button key={x.book.id} data-flip={x.other ? `${name}~${x.book.id}` : x.book.id} type="button" onClick={(e) => tap(x.book, e)} aria-label={`${x.book.title}${x.other ? `, ${STATUS_LABEL[x.other]}` : ''}`} className={`case-slot ${lifted === x.book.id ? 'lifted' : ''}`}>
-                    {x.other ? <SketchCover book={x.book} status={x.other} /> : x.book.status === 'quero_comprar' ? <span className="wish-cover"><Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} /></span> : <Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={66} />}
+                    {x.other ? <SketchCover book={x.book} status={x.other} width={coverW} /> : x.book.status === 'quero_comprar' ? <span className="wish-cover"><Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={coverW} /></span> : <Cover title={x.book.title} authors={x.book.authors} url={x.book.cover_url} spine={x.book.spine_color} width={coverW} />}
                     {x.series && x.book.series_number != null && <i className="vol-num cover-num">{numLabel(x.book.series_number)}</i>}
                     {x.series && <SeriesCord s={x.series} />}
                   </button>
@@ -394,21 +397,21 @@ export function Shelf() {
                 <span className="text-[13px] text-muted">{count} {count === 1 ? 'livro' : 'livros'}{wishTotal(name, slots)}</span>
               </div>
               {rowsOf.get(name) ? (
-                <div className={`case case-packed ${mode === 'spine' ? 'case-spines' : 'case-covers'}`}>
+                <div className={`case case-packed ${mode === 'spine' ? 'case-spines' : 'case-covers'}`} style={mode === 'spine' ? undefined : coverRh}>
                   {rowsOf.get(name)!.map((row, i) => (
                     <div key={i} className="case-row">
                       {row.map((it) => it.kind === 'one' ? slotEl(it.slot, name) : (
                         <div key={`run-${it.key}-${it.cont ? 'c' : 'a'}`} className="series-run">
                           {it.slots.map((x) => slotEl(x, name))}
                           <i className="run-cord" aria-hidden="true" />
-                          <span className="run-plate" aria-hidden="true">{it.name}{it.cont && <small> (continua)</small>}</span>
+                          <span className="run-plate" aria-hidden="true"><span>{it.name}{it.cont && <small> (continua)</small>}</span></span>
                         </div>
                       ))}
                     </div>
                   ))}
                 </div>
               ) : (
-              <div className={`case ${mode === 'spine' ? 'case-spines' : 'case-covers'}`}>
+              <div className={`case ${mode === 'spine' ? 'case-spines' : 'case-covers'}`} style={mode === 'spine' ? undefined : coverRh}>
                 {slots.map((x) => slotEl(x, name))}
                 {arranging && (
                   <button type="button" onClick={moveToEnd} className="case-slot w-10 items-center justify-center rounded-md border-[1.5px] border-dashed border-muted text-[11px] text-muted">
@@ -493,9 +496,9 @@ function wishTotal(name: string, slots: Slot[]) {
 }
 
 /** A volume of the series that lives on another shelf: drawn in ink on hatched paper, its status written at the foot. */
-function SketchCover({ book, status }: { book: Book; status: Status }) {
+function SketchCover({ book, status, width }: { book: Book; status: Status; width: number }) {
   return (
-    <span className={`sketch sketch-cover st-${status}`} style={{ width: 66 }} aria-hidden="true">
+    <span className={`sketch sketch-cover st-${status}`} style={{ width }} aria-hidden="true">
       <b>{book.title}</b>
       <em className="sketch-word">{STATUS_LABEL[status].toLowerCase()}</em>
     </span>
@@ -508,9 +511,9 @@ function SeriesCord({ s }: { s: SlotSeries }) {
 }
 
 /** A missing volume: an empty, dashed place in the row. */
-function GapSlot({ n, series, spine, onTap }: { n: number; series: SlotSeries; spine: boolean; onTap: () => void }) {
+function GapSlot({ n, series, spine, width, onTap }: { n: number; series: SlotSeries; spine: boolean; width: number; onTap: () => void }) {
   return (
-    <button type="button" onClick={onTap} aria-label={`Falta o livro ${n} de ${series.name}`} className="case-slot" style={{ width: spine ? 22 : 66 }}>
+    <button type="button" onClick={onTap} aria-label={`Falta o livro ${n} de ${series.name}`} className="case-slot" style={{ width: spine ? 22 : width }}>
       <span className={`vol-gap ${spine ? '' : 'vol-gap-cover'}`}>
         <span className="vol-gap-word">falta</span>
         <i>{n}</i>

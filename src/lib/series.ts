@@ -175,10 +175,10 @@ export const RUN_MIN = 64
 const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 
 /**
- * Lays a shelf out in rows `width` wide. The series come first, in alphabetical order, each whole on one row
- * (unless it has more than five places, or does not fit even an empty row). When the next series does not fit
- * what is left of a row, that space takes other books of the shelf, picked in a fixed shuffled order (the same
- * until the shelf changes). After the series, the other books follow in the shelf's own order.
+ * Lays a shelf out in rows `width` wide. The series come first, in alphabetical order, each whole on one row.
+ * A series of more than five places starts a row and goes on in the next. What is left of a row takes the first
+ * later series that fits it whole; when none does, other books of the shelf, picked in a fixed shuffled order
+ * (the same until the shelf changes). After the series, the other books follow in the shelf's own order.
  */
 export function packRows(slots: Slot[], opts: { width: number; gap: number; widthOf: (s: Slot) => number; salt: string }): RowItem[][] {
   const { width, gap, widthOf } = opts
@@ -214,24 +214,30 @@ export function packRows(slots: Slot[], opts: { width: number; gap: number; widt
     }
   }
 
-  for (const r of runs) {
-    let rest = r.slots
-    let cont = false
-    while (rest.length) {
-      if (span(rest) <= room()) { add({ kind: 'run', slots: rest, key: r.key, name: r.name, cont }, span(rest)); break }
-      // a short series goes down whole to the next row (it breaks only when it does not fit even an empty row)
-      if (row.length && !cont && rest.length <= KEEP_WHOLE) { fill(); close(); continue }
-      // as many volumes as fit here; the rest go on in the next row
+  // a big series (more than five places, or wider than a row) always starts a row and goes on in the next ones
+  const big = (l: Slot[]) => l.length > KEEP_WHOLE || span(l) > width
+  type Piece = { key: string; name: string; slots: Slot[]; cont: boolean }
+  const queue: Piece[] = runs.map((r) => ({ ...r, cont: false }))
+  while (queue.length) {
+    if (!row.length) {
+      // a new row: the next series in order, as much of it as fits
+      const p = queue.shift()!
       let k = 0
-      while (k < rest.length && span(rest.slice(0, k + 1)) <= room()) k++
-      if (k === 0 && row.length) { fill(); close(); continue }
+      while (k < p.slots.length && span(p.slots.slice(0, k + 1)) <= room()) k++
       k = Math.max(k, 1)
-      add({ kind: 'run', slots: rest.slice(0, k), key: r.key, name: r.name, cont }, span(rest.slice(0, k)))
-      rest = rest.slice(k)
-      cont = true
-      fill()
-      close()
+      add({ kind: 'run', slots: p.slots.slice(0, k), key: p.key, name: p.name, cont: p.cont }, span(p.slots.slice(0, k)))
+      if (k < p.slots.length) { queue.unshift({ ...p, slots: p.slots.slice(k), cont: true }); close() }
+      continue
     }
+    // the rest of the row: the first series, in order, that fits whole; only then other books
+    const i = queue.findIndex((p) => !p.cont && !big(p.slots) && span(p.slots) <= room())
+    if (i >= 0) {
+      const [p] = queue.splice(i, 1)
+      add({ kind: 'run', slots: p.slots, key: p.key, name: p.name, cont: false }, span(p.slots))
+      continue
+    }
+    fill()
+    close()
   }
   // the other books, in the shelf's order
   for (const s of loose) {
