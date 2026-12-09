@@ -86,7 +86,7 @@ async function send(userId: string, payload: { title: string; body: string; url:
   let ok = 0
   for (const s of subs ?? []) {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 60 * 60 * 4, urgency: 'normal' })
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 60 * 60 * 4, urgency: 'high' })
       ok++
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode
