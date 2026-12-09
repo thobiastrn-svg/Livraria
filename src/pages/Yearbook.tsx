@@ -1,13 +1,12 @@
-import { useRef, useState, type CSSProperties } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
-import { BackHeader, Empty, Fleuron } from '../components/ui'
+import { BackHeader, Empty } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { bookColors, isLight } from '../lib/color'
-import { daysBetween, MONTH_NAMES } from '../lib/dates'
+import { daysBetween } from '../lib/dates'
 import { yearStats } from '../lib/stats'
-import { YearbookExport } from '../components/YearbookExport'
+import { YearbookExport, type YearbookExportData } from '../components/YearbookExport'
 
 /** The app's web fonts as inline CSS, so the saved image is set in Fraunces and Instrument Sans too. */
 let fontCss: Promise<string> | null = null
@@ -33,20 +32,22 @@ function embeddedFonts(): Promise<string> {
   return fontCss
 }
 
-const HEIGHTS = [118, 128, 108, 132, 122, 114]
-const seed = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 
-/** One line of the year's table of contents: label, dotted leader, value. */
-function Line({ label, value, sub }: { label: string; value: string; sub?: string }) {
+/** The story drawn at the width it is given (it is made at 360 × 640). */
+function ScaledStory({ d }: { d: YearbookExportData }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [k, setK] = useState(1)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setK(el.clientWidth / 360))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
-    <li className="py-2">
-      <div className="flex items-baseline gap-2">
-        <span className="whitespace-nowrap text-[13px] text-muted">{label}</span>
-        <span className="flex-1 translate-y-[-4px] border-b border-dotted border-line-strong" />
-        <span className="max-w-[62%] text-right font-serif text-[17px] leading-tight">{value}</span>
-      </div>
-      {sub && <p className="mt-0.5 text-right text-xs text-muted">{sub}</p>}
-    </li>
+    <div ref={box} className="relative w-full overflow-hidden rounded-[6px] shadow-[0_10px_28px_rgba(0,0,0,.22)]" style={{ height: 640 * k }}>
+      <div style={{ transform: `scale(${k})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0 }}><YearbookExport d={d} /></div>
+    </div>
   )
 }
 
@@ -82,6 +83,20 @@ export function Yearbook() {
   // the saved image is the story (YearbookExport), in the colours of the theme in use
   const bgRgb = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0] : [0, 0, 0]
   const light = 0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2] > 128
+
+  const storyData = {
+      year,
+      name: profile?.display_name?.trim().split(/\s+/)[0] || null,
+      read,
+      pages: st.pages,
+      readingDays,
+      byMonth: st.byMonth,
+      bestMonth,
+      topAuthor,
+      topCategory,
+      longest,
+      light,
+    }
 
   const save = async () => {
     if (!story.current) return
@@ -133,41 +148,19 @@ export function Yearbook() {
         }
       />
 
-      <div className="-mx-4 bg-bg px-4 pb-4 pt-2 sm:mx-auto sm:max-w-xl">
-        <header className="text-center">
-          <p className="eyebrow">Anuário · Ex libris</p>
-          <h1 className="mt-2 font-serif text-[40px] font-normal leading-[1.02]">O ano de <i className="text-accent">{year}</i><br />em livros</h1>
-        </header>
+      <div className="mx-auto max-w-[480px] pb-4 pt-2">
+        {/* the same story the image saves, at the width of the screen */}
+        <ScaledStory d={storyData} />
 
-        <div className="case case-spines mt-6 justify-center" aria-label={`Os ${read.length} livros lidos em ${year}`}>
-          {read.map((b) => {
-            const [c1, c2] = bookColors(b.title, b.spine_color)
-            const width = Math.round(17 + (Math.min(b.pages ?? 280, 700) / 700) * 28)
-            return (
-              <Link key={b.id} to={`/livro/${b.id}`} aria-label={b.title} className="case-slot" style={{ width, '--c1': c1, '--c2': c2 } as CSSProperties}>
-                <span className={`book-spine ${isLight(c1) ? 'light' : ''}`} style={{ height: HEIGHTS[seed(b.id) % HEIGHTS.length] }}><b>{b.title}</b></span>
-              </Link>
-            )
-          })}
-        </div>
-
-        <section className="exlibris mt-6 grid grid-cols-3 px-2 py-4 text-center">
-          <div><p className="font-serif text-[34px] leading-none">{read.length}</p><p className="mt-1 text-xs text-muted">{read.length === 1 ? 'livro' : 'livros'}</p></div>
-          <div className="border-x border-line"><p className="font-serif text-[34px] leading-none">{st.pages.toLocaleString('pt-BR')}</p><p className="mt-1 text-xs text-muted">páginas</p></div>
-          <div><p className="font-serif text-[34px] leading-none">{readingDays || '—'}</p><p className="mt-1 text-xs text-muted">{readingDays === 1 ? 'dia de leitura' : 'dias de leitura'}</p></div>
-        </section>
-
-        <section className="mt-6">
-          <p className="eyebrow text-center">Sumário do ano</p>
-          <ul className="mt-2">
-            {bestMonth >= 0 && <Line label="O mês mais lido" value={MONTH_NAMES[bestMonth]} sub={`${maxMonth} ${maxMonth === 1 ? 'livro' : 'livros'}`} />}
-            {topAuthor && topAuthor[1] > 1 && <Line label="Autor da casa" value={topAuthor[0]} sub={`${topAuthor[1]} livros`} />}
-            {topCategory && <Line label="Gênero do ano" value={topCategory[0]} sub={`${topCategory[1]} ${topCategory[1] === 1 ? 'livro' : 'livros'}`} />}
-            {fastest && <Line label="Leitura mais rápida" value={fastest.b.title} sub={`${fastest.d} ${fastest.d === 1 ? 'dia' : 'dias'}`} />}
-            {longest && <Line label="O mais longo" value={longest.title} sub={`${(longest.pages ?? 0).toLocaleString('pt-BR')} páginas`} />}
-            {st.avgRating !== null && <Line label="Nota média" value={`${st.avgRating.toFixed(1).replace('.', ',')} ★`} sub={favorites.length ? `${favorites.length} com cinco estrelas` : undefined} />}
-          </ul>
-        </section>
+        {(fastest || st.avgRating !== null) && (
+          <section className="mt-5">
+            <p className="yx-sec yx-sec-screen">mais do ano</p>
+            <div className="yx-cards yx-cards-screen">
+              {fastest && <div className="yx-card"><p>Leitura mais rápida</p><hr /><b>{fastest.b.title}</b><small>{fastest.d} {fastest.d === 1 ? 'dia' : 'dias'}</small></div>}
+              {st.avgRating !== null && <div className="yx-card"><p>Nota média</p><hr /><b>{st.avgRating.toFixed(1).replace('.', ',')} ★</b><small>{favorites.length ? `${favorites.length} com cinco estrelas` : 'nenhuma com cinco estrelas'}</small></div>}
+            </div>
+          </section>
+        )}
 
         {quote && quoteBook && (
           <section className="mt-6 rounded-[4px] bg-surface2 px-[18px] py-4">
@@ -191,27 +184,13 @@ export function Yearbook() {
           </section>
         )}
 
-        <Fleuron />
-        <p className="text-center font-serif text-[13px] italic text-faint">Minha Livraria</p>
       </div>
 
       {/* the image that "Salvar imagem" saves, kept out of sight */}
       <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
         <YearbookExport
           ref={story}
-          d={{
-            year,
-            name: profile?.display_name?.trim().split(/\s+/)[0] || null,
-            read,
-            pages: st.pages,
-            readingDays,
-            byMonth: st.byMonth,
-            bestMonth,
-            topAuthor,
-            topCategory,
-            longest,
-            light,
-          }}
+          d={storyData}
         />
       </div>
     </>
