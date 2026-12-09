@@ -3,7 +3,7 @@ import type { Book } from '../lib/types'
 import { bookColors } from '../lib/color'
 import { MONTH_NAMES } from '../lib/dates'
 
-/** The yearbook as a 1080 × 1920 story image: an ex libris with the year's shelf, months, favourites and cards. */
+/** The yearbook as a 1080 × 1920 story image: an ex libris with the year's shelf, the months under it, favourites and six cards. */
 export interface YearbookExportData {
   year: number
   name: string | null
@@ -15,27 +15,14 @@ export interface YearbookExportData {
   topAuthor?: [string, number]
   topCategory?: [string, number]
   longest?: Book
+  fastest?: { b: Book; d: number }
+  avgRating: number | null
+  fives: number
   light: boolean
 }
 
 const H = [64, 72, 60, 74, 68, 62, 70, 61, 75, 66, 71, 63]
 const SHELF = 292 // the shelf's inner width in the 360 px image
-const UNITS = ['', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove']
-const TEENS = ['dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove']
-const TENS = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa']
-
-/** "doze lombadas", "vinte e uma lombadas"; numerals past 100. */
-function spinesInWords(n: number) {
-  if (n === 1) return 'uma lombada'
-  let w: string
-  if (n < 10) w = UNITS[n]
-  else if (n < 20) w = TEENS[n - 10]
-  else if (n < 100) w = TENS[Math.floor(n / 10)] + (n % 10 ? ` e ${UNITS[n % 10]}` : '')
-  else if (n === 100) w = 'cem'
-  else w = n.toLocaleString('pt-BR')
-  return `${w} lombadas`
-}
-
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
 const Orn = ({ at }: { at: string }) => (
@@ -55,8 +42,6 @@ export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData
   // the line of the year: each month's books stacked
   const months = Array.from({ length: 12 }, () => [] as Book[])
   for (const b of d.read) if (b.end_date) months[Number(b.end_date.slice(5, 7)) - 1]?.push(b)
-  const most = Math.max(1, ...months.map((m) => m.length))
-  const blockH = Math.max(2, Math.min(6, Math.floor(24 / most) - 1))
 
   const favs = d.read.filter((b) => b.rating === 5).sort((a, b) => (b.end_date ?? '').localeCompare(a.end_date ?? '')).slice(0, 3)
 
@@ -65,6 +50,8 @@ export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData
   if (d.topAuthor && d.topAuthor[1] > 1) cards.push(['Autor da casa', d.topAuthor[0], plural(d.topAuthor[1], 'livro', 'livros')])
   if (d.topCategory) cards.push(['Gênero do ano', d.topCategory[0], plural(d.topCategory[1], 'livro', 'livros')])
   if (d.longest?.pages) cards.push(['O mais longo', d.longest.title, plural(d.longest.pages, 'página', 'páginas')])
+  if (d.fastest) cards.push(['Leitura mais rápida', d.fastest.b.title, plural(d.fastest.d, 'dia', 'dias')])
+  if (d.avgRating !== null) cards.push(['Nota média', `${d.avgRating.toFixed(1).replace('.', ',')} ★`, d.fives ? `${d.fives} com cinco estrelas` : 'nenhuma com cinco'])
 
   return (
     <div ref={ref} className={`yx ${d.light ? 'light' : ''}`}>
@@ -79,21 +66,19 @@ export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData
             </span>
           ))}
           <span className="yx-seal"><span>Anuário<b>{d.year}</b></span></span>
-          <span className="yx-plate">{spinesInWords(d.read.length)}</span>
+        </div>
+        <div className="yx-rib">
+          {months.map((m, i) => (
+            <div key={i} className={i === d.bestMonth ? 'top' : ''}>
+              <span>{'JFMAMJJASOND'[i]}</span>
+              <em className={m.length ? '' : 'no'}>{m.length ? '●'.repeat(Math.min(m.length, 6)) + (m.length > 6 ? '+' : '') : '·'}</em>
+            </div>
+          ))}
         </div>
         <div className="yx-nums">
           <div><strong>{d.read.length.toLocaleString('pt-BR')}</strong><small>{d.read.length === 1 ? 'livro' : 'livros'}</small></div>
           <div><strong>{d.pages.toLocaleString('pt-BR')}</strong><small>páginas</small></div>
           <div><strong>{d.readingDays ? d.readingDays.toLocaleString('pt-BR') : '—'}</strong><small>{d.readingDays === 1 ? 'dia de leitura' : 'dias de leitura'}</small></div>
-        </div>
-        <p className="yx-sec">a linha do ano</p>
-        <div className="yx-year" style={{ '--bh': `${blockH}px` } as CSSProperties}>
-          {months.map((m, i) => (
-            <div key={i} className={i === d.bestMonth ? 'top' : ''}>
-              <span>{'JFMAMJJASOND'[i]}</span>
-              {m.length ? m.map((b) => <i key={b.id} style={{ '--c': bookColors(b.title, b.spine_color)[0] } as CSSProperties} />) : <i className="no" />}
-            </div>
-          ))}
         </div>
         {favs.length > 0 && (
           <>
@@ -101,7 +86,10 @@ export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData
             <div className="yx-favs">
               {favs.map((b) => (
                 <div key={b.id} className="yx-fav">
-                  <div className="yx-cv" style={{ '--c': bookColors(b.title, b.spine_color)[0] } as CSSProperties}>{b.title}</div>
+                  <div className="yx-cv" style={{ '--c': bookColors(b.title, b.spine_color)[0] } as CSSProperties}>
+                    {b.title}
+                    {b.cover_url && <img src={b.cover_url} alt="" onError={(e) => e.currentTarget.remove()} />}
+                  </div>
                   <small>★★★★★</small>
                 </div>
               ))}

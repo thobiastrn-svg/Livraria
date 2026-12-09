@@ -33,6 +33,12 @@ function embeddedFonts(): Promise<string> {
 }
 
 
+/** The page is light when the colour painted on <html> is light. */
+function isLightPage() {
+  const [r, g, b] = getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0]
+  return 0.299 * r + 0.587 * g + 0.114 * b > 128
+}
+
 /** The story drawn at the width it is given (it is made at 360 × 640). */
 function ScaledStory({ d }: { d: YearbookExportData }) {
   const box = useRef<HTMLDivElement>(null)
@@ -81,8 +87,16 @@ export function Yearbook() {
   const lines = read.filter((b) => b.colophon)
 
   // the saved image is the story (YearbookExport), in the colours of the theme in use
-  const bgRgb = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0] : [0, 0, 0]
-  const light = 0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2] > 128
+  const [light, setLight] = useState(isLightPage)
+  useEffect(() => {
+    // follow the theme if it changes while the yearbook is open
+    const sync = () => setLight(isLightPage())
+    const mo = new MutationObserver(sync)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] })
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    mq.addEventListener('change', sync)
+    return () => { mo.disconnect(); mq.removeEventListener('change', sync) }
+  }, [])
 
   const storyData = {
       year,
@@ -95,6 +109,9 @@ export function Yearbook() {
       topAuthor,
       topCategory,
       longest,
+      fastest,
+      avgRating: st.avgRating,
+      fives: favorites.length,
       light,
     }
 
@@ -105,7 +122,7 @@ export function Yearbook() {
       const { toBlob } = await import('html-to-image')
       const bg = getComputedStyle(story.current).backgroundColor
       const fontEmbedCSS = await embeddedFonts()
-      const opts = { pixelRatio: 3, width: 360, height: 640, backgroundColor: bg, cacheBust: true, style: { margin: '0' }, ...(fontEmbedCSS ? { fontEmbedCSS } : {}) }
+      const opts = { pixelRatio: 3, imagePlaceholder: 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==', width: 360, height: 640, backgroundColor: bg, cacheBust: true, style: { margin: '0' }, ...(fontEmbedCSS ? { fontEmbedCSS } : {}) }
       const node = story.current
       const blob = (await toBlob(node, opts).catch(() => null)) ?? (await toBlob(node, { ...opts, skipFonts: true }))
       if (!blob) throw new Error('sem imagem')
@@ -151,16 +168,6 @@ export function Yearbook() {
       <div className="mx-auto max-w-[480px] pb-4 pt-2">
         {/* the same story the image saves, at the width of the screen */}
         <ScaledStory d={storyData} />
-
-        {(fastest || st.avgRating !== null) && (
-          <section className="mt-5">
-            <p className="yx-sec yx-sec-screen">mais do ano</p>
-            <div className="yx-cards yx-cards-screen">
-              {fastest && <div className="yx-card"><p>Leitura mais rápida</p><hr /><b>{fastest.b.title}</b><small>{fastest.d} {fastest.d === 1 ? 'dia' : 'dias'}</small></div>}
-              {st.avgRating !== null && <div className="yx-card"><p>Nota média</p><hr /><b>{st.avgRating.toFixed(1).replace('.', ',')} ★</b><small>{favorites.length ? `${favorites.length} com cinco estrelas` : 'nenhuma com cinco estrelas'}</small></div>}
-            </div>
-          </section>
-        )}
 
         {quote && quoteBook && (
           <section className="mt-6 rounded-[4px] bg-surface2 px-[18px] py-4">
