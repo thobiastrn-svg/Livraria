@@ -83,7 +83,8 @@ export function Yearbook() {
     setSaving(true)
     try {
       const { toBlob } = await import('html-to-image')
-      const bg = getComputedStyle(document.body).backgroundColor
+      // the page paints its colour on <html>; <body> is transparent, and a transparent PNG shows up black in the gallery
+      const bg = getComputedStyle(document.documentElement).backgroundColor
       const fontEmbedCSS = await embeddedFonts()
       const opts = { pixelRatio: 2, backgroundColor: bg, cacheBust: true, style: { margin: '0' }, ...(fontEmbedCSS ? { fontEmbedCSS } : {}) }
       const blob = (await toBlob(card.current, opts).catch(() => null)) ?? (await toBlob(card.current, { ...opts, skipFonts: true }))
