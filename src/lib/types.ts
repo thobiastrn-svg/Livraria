@@ -95,6 +95,8 @@ export interface Profile {
   reminder_days?: number[]
   reminder_skip_read?: boolean
   reminder_tz?: string
+  /** Day the last reminder went out (set by the server; cleared when the time changes). */
+  reminder_last?: string | null
 }
 
 export interface LoanInvite {

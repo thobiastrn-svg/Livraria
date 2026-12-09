@@ -106,7 +106,7 @@ function ReminderSection() {
         <>
           <label className="mt-2.5 flex items-center justify-between rounded-lg bg-surface p-3">
             <span className="text-[13px] text-muted">Horário</span>
-            <input type="time" value={time} onChange={(e) => e.target.value && void save({ reminder_time: e.target.value })} className="field w-[150px] text-center font-serif text-[19px]" aria-label="Horário do lembrete" />
+            <input type="time" value={time} onChange={(e) => e.target.value && void save({ reminder_time: e.target.value, reminder_last: null })} className="field w-[150px] text-center font-serif text-[19px]" aria-label="Horário do lembrete" />
           </label>
           <div className="mt-2.5 flex gap-1.5" role="group" aria-label="Dias do lembrete">
             {WEEK.map((w, d) => (
