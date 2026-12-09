@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon'
 import { bookColors, isLight } from '../lib/color'
 import { daysBetween, MONTH_NAMES } from '../lib/dates'
 import { yearStats } from '../lib/stats'
+import { YearbookExport } from '../components/YearbookExport'
 
 /** The app's web fonts as inline CSS, so the saved image is set in Fraunces and Instrument Sans too. */
 let fontCss: Promise<string> | null = null
@@ -53,9 +54,9 @@ function Line({ label, value, sub }: { label: string; value: string; sub?: strin
 export function Yearbook() {
   const params = useParams()
   const year = Number(params.year) || new Date().getFullYear()
-  const { books, notes, days } = useData()
+  const { books, notes, days, profile } = useData()
   const toast = useToast()
-  const card = useRef<HTMLDivElement>(null)
+  const story = useRef<HTMLDivElement>(null)
   const [saving, setSaving] = useState(false)
 
   const st = yearStats(books, year)
@@ -78,16 +79,20 @@ export function Yearbook() {
   const quoteBook = quote ? books.find((b) => b.id === quote.book_id) : undefined
   const lines = read.filter((b) => b.colophon)
 
+  // the saved image is the story (YearbookExport), in the colours of the theme in use
+  const bgRgb = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0] : [0, 0, 0]
+  const light = 0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2] > 128
+
   const save = async () => {
-    if (!card.current) return
+    if (!story.current) return
     setSaving(true)
     try {
       const { toBlob } = await import('html-to-image')
-      // the page paints its colour on <html>; <body> is transparent, and a transparent PNG shows up black in the gallery
-      const bg = getComputedStyle(document.documentElement).backgroundColor
+      const bg = getComputedStyle(story.current).backgroundColor
       const fontEmbedCSS = await embeddedFonts()
-      const opts = { pixelRatio: 2, backgroundColor: bg, cacheBust: true, style: { margin: '0' }, ...(fontEmbedCSS ? { fontEmbedCSS } : {}) }
-      const blob = (await toBlob(card.current, opts).catch(() => null)) ?? (await toBlob(card.current, { ...opts, skipFonts: true }))
+      const opts = { pixelRatio: 3, width: 360, height: 640, backgroundColor: bg, cacheBust: true, style: { margin: '0' }, ...(fontEmbedCSS ? { fontEmbedCSS } : {}) }
+      const node = story.current
+      const blob = (await toBlob(node, opts).catch(() => null)) ?? (await toBlob(node, { ...opts, skipFonts: true }))
       if (!blob) throw new Error('sem imagem')
       const file = new File([blob], `anuario-${year}.png`, { type: 'image/png' })
       if (navigator.canShare?.({ files: [file] })) {
@@ -128,7 +133,7 @@ export function Yearbook() {
         }
       />
 
-      <div ref={card} className="-mx-4 bg-bg px-4 pb-4 pt-2 sm:mx-auto sm:max-w-xl">
+      <div className="-mx-4 bg-bg px-4 pb-4 pt-2 sm:mx-auto sm:max-w-xl">
         <header className="text-center">
           <p className="eyebrow">Anuário · Ex libris</p>
           <h1 className="mt-2 font-serif text-[40px] font-normal leading-[1.02]">O ano de <i className="text-accent">{year}</i><br />em livros</h1>
@@ -188,6 +193,26 @@ export function Yearbook() {
 
         <Fleuron />
         <p className="text-center font-serif text-[13px] italic text-faint">Minha Livraria</p>
+      </div>
+
+      {/* the image that "Salvar imagem" saves, kept out of sight */}
+      <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>
+        <YearbookExport
+          ref={story}
+          d={{
+            year,
+            name: profile?.display_name?.trim().split(/\s+/)[0] || null,
+            read,
+            pages: st.pages,
+            readingDays,
+            byMonth: st.byMonth,
+            bestMonth,
+            topAuthor,
+            topCategory,
+            longest,
+            light,
+          }}
+        />
       </div>
     </>
   )
