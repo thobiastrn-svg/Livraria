@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useData } from '../context/DataContext'
 import { FORMAT_LABEL, FORMATS, STATUS_LABEL, STATUS_ORDER, type BookInput } from '../lib/types'
 import { today } from '../lib/dates'
@@ -67,16 +67,32 @@ export function BookForm({ initial, initialShelves = [], submitLabel, onSubmit, 
   const wish = b.status === 'quero_comprar'
   const notYet = b.status === 'quero_ler' || wish
 
+  // what a status filled in by itself, so it can be taken back if the status changes again before saving
+  const auto = useRef<{ start?: string; end?: string; page?: { was: number; set: number } }>({})
   const pickStatus = (s: BookInput['status']) => {
-    setB((prev) => {
-      const next = { ...prev, status: s }
-      if (s === 'lendo' && !prev.start_date) next.start_date = today()
-      if (s === 'lido') {
-        if (!prev.end_date) next.end_date = today()
-        if (prev.pages) next.current_page = prev.pages
+    const prev = b
+    const next = { ...prev, status: s }
+    const a = auto.current
+    // leaving a status gives back what it filled in, unless it was changed by hand since
+    if (prev.status === 'lido' && s !== 'lido') {
+      if (a.end && prev.end_date === a.end) next.end_date = initial.end_date ?? null
+      if (a.page && prev.current_page === a.page.set) next.current_page = a.page.was
+      a.end = undefined
+      a.page = undefined
+    }
+    if (prev.status === 'lendo' && s !== 'lendo' && s !== 'lido' && s !== 'abandonado' && a.start && prev.start_date === a.start) {
+      next.start_date = initial.start_date ?? null
+      a.start = undefined
+    }
+    if (s === 'lendo' && !next.start_date) next.start_date = a.start = today()
+    if (s === 'lido') {
+      if (!next.end_date) next.end_date = a.end = today()
+      if (next.pages && next.current_page !== next.pages) {
+        a.page = { was: next.current_page, set: next.pages }
+        next.current_page = next.pages
       }
-      return next
-    })
+    }
+    setB(next)
   }
 
   const submit = async (e: FormEvent) => {
