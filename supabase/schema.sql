@@ -965,3 +965,186 @@ select cron.schedule(
   $job$
 );
 
+
+-- =====================================================================
+-- Versão 2.1: leituras de antes do app no calendário
+--
+-- Livros lidos antes de a pessoa criar a conta (data final anterior ao
+-- dia do cadastro) têm as páginas registradas nas datas da própria
+-- leitura, e não no dia em que foram marcados no app:
+--   * com data de início e data final: páginas divididas igualmente
+--     pelos dias entre as duas datas;
+--   * só com data final: todas as páginas no dia da data final.
+-- Saltos de "Marcar página" feitos nesses livros (ao montar a estante)
+-- saem do calendário. Livros lidos depois do cadastro seguem como
+-- antes: contam no dia em que a página é marcada.
+-- O registro é refeito sozinho quando o livro muda de status, datas ou
+-- número de páginas.
+-- =====================================================================
+
+-- Dia em que a pessoa começou a usar o app (no fuso do lembrete)
+create or replace function public.reading_since(p_user uuid)
+returns date
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select (u.created_at at time zone coalesce(p.reminder_tz, 'America/Sao_Paulo'))::date
+    from auth.users u
+    left join public.profiles p on p.id = u.id
+   where u.id = p_user;
+$$;
+
+-- Tira do calendário e do diário tudo o que foi registrado para o livro
+create or replace function public.undo_book_reading(p_book uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  owner uuid;
+  affected date[];
+  r record;
+begin
+  select user_id into owner from public.books where id = p_book;
+  if owner is null then return; end if;
+  affected := array(select distinct day from public.reading_log where book_id = p_book);
+  for r in
+    select day, sum(to_page - from_page)::int as pages
+      from public.reading_log where book_id = p_book group by day
+  loop
+    update public.reading_days
+       set pages = greatest(0, pages - r.pages)
+     where user_id = owner and day = r.day;
+  end loop;
+  delete from public.reading_log where book_id = p_book;
+  -- um dia que só existia por causa desse livro deixa de contar
+  delete from public.reading_days rd
+   where rd.user_id = owner
+     and rd.day = any(affected)
+     and rd.pages = 0
+     and not exists (select 1 from public.reading_log l where l.user_id = owner and l.day = rd.day);
+end;
+$$;
+
+-- Registra as páginas de um livro lido antes do app nas datas da leitura
+create or replace function public.log_past_reading(p_book uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  b public.books;
+  since date;
+  tz text;
+  first_day date;
+  n int;
+  i int;
+  share int;
+  done int := 0;
+  d date;
+begin
+  select * into b from public.books where id = p_book;
+  if not found or b.status <> 'lido' or b.end_date is null or coalesce(b.pages, 0) <= 0 then return; end if;
+  since := public.reading_since(b.user_id);
+  if since is null or b.end_date >= since then return; end if;
+  select coalesce(p.reminder_tz, 'America/Sao_Paulo') into tz from public.profiles p where p.id = b.user_id;
+  tz := coalesce(tz, 'America/Sao_Paulo');
+
+  perform public.undo_book_reading(b.id);
+
+  first_day := case when b.start_date is not null and b.start_date <= b.end_date then b.start_date else b.end_date end;
+  n := b.end_date - first_day + 1;
+  for i in 1..n loop
+    share := (b.pages::bigint * i / n - b.pages::bigint * (i - 1) / n)::int;
+    continue when share <= 0;
+    d := first_day + (i - 1);
+    insert into public.reading_log (user_id, book_id, day, from_page, to_page, created_at)
+    values (b.user_id, b.id, d, done, done + share, (d + time '12:00') at time zone tz);
+    insert into public.reading_days (user_id, day, pages)
+    values (b.user_id, d, share)
+    on conflict (user_id, day) do update set pages = public.reading_days.pages + excluded.pages;
+    done := done + share;
+  end loop;
+end;
+$$;
+
+-- Gatilho: refaz o registro quando status, datas ou páginas mudam
+create or replace function public.books_past_reading()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  since date := public.reading_since(new.user_id);
+  was_past boolean := false;
+  is_past boolean;
+begin
+  if tg_op = 'UPDATE' then
+    was_past := old.status = 'lido' and old.end_date is not null and old.end_date < since and coalesce(old.pages, 0) > 0;
+  end if;
+  is_past := new.status = 'lido' and new.end_date is not null and new.end_date < since and coalesce(new.pages, 0) > 0;
+  if is_past then
+    perform public.log_past_reading(new.id);
+  elsif was_past then
+    -- deixou de ser leitura de antes do app: sai o que foi distribuído
+    perform public.undo_book_reading(new.id);
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists books_past_reading_ins on public.books;
+create trigger books_past_reading_ins
+  after insert on public.books
+  for each row execute function public.books_past_reading();
+
+drop trigger if exists books_past_reading_upd on public.books;
+create trigger books_past_reading_upd
+  after update of status, start_date, end_date, pages on public.books
+  for each row
+  when (old.status is distinct from new.status
+        or old.start_date is distinct from new.start_date
+        or old.end_date is distinct from new.end_date
+        or old.pages is distinct from new.pages)
+  execute function public.books_past_reading();
+
+-- Livro de antes do app excluído: suas páginas saem do calendário
+create or replace function public.books_past_reading_del()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if old.status = 'lido' and old.end_date is not null
+     and old.end_date < public.reading_since(old.user_id) then
+    perform public.undo_book_reading(old.id);
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists books_past_reading_del on public.books;
+create trigger books_past_reading_del
+  before delete on public.books
+  for each row execute function public.books_past_reading_del();
+
+revoke all on function public.books_past_reading_del() from public, anon, authenticated;
+revoke all on function public.reading_since(uuid) from public, anon, authenticated;
+revoke all on function public.undo_book_reading(uuid) from public, anon, authenticated;
+revoke all on function public.log_past_reading(uuid) from public, anon, authenticated;
+revoke all on function public.books_past_reading() from public, anon, authenticated;
+
+-- Acerta de uma vez os livros que já estão no banco (pode rodar de novo:
+-- cada livro é desfeito e refeito, sem somar duas vezes)
+select public.log_past_reading(b.id)
+  from public.books b
+ where b.status = 'lido'
+   and b.end_date is not null
+   and coalesce(b.pages, 0) > 0
+   and b.end_date < public.reading_since(b.user_id);

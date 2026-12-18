@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { db } from '../lib/supabase'
 import { extractSpineColor } from '../lib/color'
-import { today } from '../lib/dates'
+import { toISODate, today } from '../lib/dates'
 import { RateLimitError, findBestMatch, findByIsbn } from '../lib/googleBooks'
 import { celebrate } from '../lib/celebrate'
 import { cleanCoverUrl } from '../lib/covers'
@@ -193,6 +193,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .subscribe()
     return () => { clearTimeout(timer); void db().removeChannel(channel) }
   }, [userId, reload])
+
+  // Books read before the account existed have their pages placed on the reading's own dates by the
+  // database (log_past_reading). When one of them changes, fetch the calendar and the diary again.
+  const since = session?.user.created_at ? toISODate(new Date(session.user.created_at)) : null
+  const pastKey = useMemo(() => since
+    ? books.filter((b) => b.status === 'lido' && b.end_date && b.end_date < since && (b.pages ?? 0) > 0)
+      .map((b) => `${b.id}:${b.start_date}:${b.end_date}:${b.pages}`).sort().join('|')
+    : '', [books, since])
+  const lastPast = useRef<string | null>(null)
+  useEffect(() => {
+    if (loading || !userId) return
+    if (lastPast.current === null || lastPast.current === pastKey) { lastPast.current = pastKey; return }
+    lastPast.current = pastKey
+    void Promise.all([
+      fetchAll<ReadingDay>('reading_days', 'day'),
+      fetchAll<ReadingLog>('reading_log', 'created_at', true),
+    ]).then(([d, rl]) => { setDays(d); setLogs(rl) }).catch((e) => console.error(e))
+  }, [pastKey, loading, userId])
 
   const replaceBook = (b: Book) => setBooks((prev) => prev.map((x) => (x.id === b.id ? b : x)))
 
@@ -406,7 +424,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (book.pages) patch.current_page = book.pages
       const saved = await updateBook(book.id, patch)
       if (saved) {
-        if (book.pages && book.pages > book.current_page) void recordDay(0)
+        if (book.pages && book.pages > book.current_page && !(since && info.end_date < since)) void recordDay(0)
         toast('Livro fechado. Mais um na prateleira do ano!')
       }
       return saved
@@ -549,7 +567,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       return updated
     },
-  }), [loading, loadError, books, notes, shelves, links, goals, days, logs, loans, progress, profile, reload, updateBook, fail, rpcFail, fillSpineColor, keepCover, recordDay, toast, userId])
+  }), [loading, loadError, books, notes, shelves, links, goals, days, logs, loans, progress, profile, reload, updateBook, fail, rpcFail, fillSpineColor, keepCover, recordDay, toast, userId, since])
 
   return <DataContext.Provider value={api}>{children}</DataContext.Provider>
 }
