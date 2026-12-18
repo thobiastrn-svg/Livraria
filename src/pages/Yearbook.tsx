@@ -70,8 +70,14 @@ export function Yearbook() {
   const read = [...st.read].sort((a, b) => (a.end_date ?? '').localeCompare(b.end_date ?? ''))
   const readIds = new Set(read.map((b) => b.id))
   const readingDays = days.filter((d) => d.day.startsWith(String(year))).length
-  const maxMonth = Math.max(...st.byMonth)
-  const bestMonth = maxMonth > 0 ? st.byMonth.indexOf(maxMonth) : -1
+  // the month most read is the one with the most pages in the reading calendar;
+  // a year with no calendar falls back to the books finished in each month
+  const monthPages = Array(12).fill(0) as number[]
+  for (const d of days) if (d.day.startsWith(String(year))) monthPages[Number(d.day.slice(5, 7)) - 1] += d.pages
+  const byPages = Math.max(...monthPages) > 0
+  const weight = byPages ? monthPages : st.byMonth
+  const maxMonth = Math.max(...weight)
+  const bestMonth = maxMonth > 0 ? weight.indexOf(maxMonth) : -1
   const timed = read
     .filter((b) => b.start_date && b.end_date && b.end_date >= b.start_date)
     .map((b) => ({ b, d: daysBetween(b.start_date!, b.end_date!) }))
@@ -106,6 +112,7 @@ export function Yearbook() {
       readingDays,
       byMonth: st.byMonth,
       bestMonth,
+      bestMonthPages: byPages ? maxMonth : null,
       topAuthor,
       topCategory,
       longest,
