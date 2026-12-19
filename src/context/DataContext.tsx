@@ -194,6 +194,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return () => { clearTimeout(timer); void db().removeChannel(channel) }
   }, [userId, reload])
 
+  // the reading calendar and the diary, fetched again after the database changed them
+  const refreshReading = useCallback(async () => {
+    try {
+      const [d, rl] = await Promise.all([
+        fetchAll<ReadingDay>('reading_days', 'day'),
+        fetchAll<ReadingLog>('reading_log', 'created_at', true),
+      ])
+      setDays(d)
+      setLogs(rl)
+    } catch (e) { console.error(e) }
+  }, [])
+
   // Books read before the account existed have their pages placed on the reading's own dates by the
   // database (log_past_reading). When one of them changes, fetch the calendar and the diary again.
   const since = session?.user.created_at ? toISODate(new Date(session.user.created_at)) : null
@@ -206,11 +218,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (loading || !userId) return
     if (lastPast.current === null || lastPast.current === pastKey) { lastPast.current = pastKey; return }
     lastPast.current = pastKey
-    void Promise.all([
-      fetchAll<ReadingDay>('reading_days', 'day'),
-      fetchAll<ReadingLog>('reading_log', 'created_at', true),
-    ]).then(([d, rl]) => { setDays(d); setLogs(rl) }).catch((e) => console.error(e))
-  }, [pastKey, loading, userId])
+    void refreshReading()
+  }, [pastKey, loading, userId, refreshReading])
 
   const replaceBook = (b: Book) => setBooks((prev) => prev.map((x) => (x.id === b.id ? b : x)))
 
@@ -293,8 +302,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
     }
     if ('cover_url' in patch && b.cover_url && b.cover_url !== before?.cover_url) { void fillSpineColor(b); void keepCover(b) }
+    // the database takes back pages when the page goes back or the book returns to a wish list (trim_book_reading)
+    const wish = (s?: Status) => s === 'quero_ler' || s === 'quero_comprar'
+    if (before && (b.current_page < before.current_page || (wish(b.status) && !wish(before.status)))) await refreshReading()
     return b
-  }, [books, goals, fail, fillSpineColor, keepCover])
+  }, [books, goals, fail, fillSpineColor, keepCover, refreshReading])
 
   // the database explains itself in Portuguese (create_loan, accept_loan, ...); other errors get a plain message
   const rpcFail = useCallback((e: { message?: string; code?: string } | null, what: string) => {

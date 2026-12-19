@@ -1148,3 +1148,81 @@ select public.log_past_reading(b.id)
    and b.end_date is not null
    and coalesce(b.pages, 0) > 0
    and b.end_date < public.reading_since(b.user_id);
+
+-- =====================================================================
+-- Versão 2.2: páginas que voltam saem do calendário
+--
+-- Quando a página atual de um livro volta (por exemplo, de 226 para 0)
+-- ou o livro volta para "Quero ler" / "Quero comprar", as páginas
+-- registradas acima da nova página saem do diário e do calendário.
+-- Assim, marcar de novo a mesma página não conta duas vezes, e um livro
+-- desfeito não deixa páginas para trás. Livros lidos antes do app
+-- seguem a regra da versão 2.1.
+-- =====================================================================
+
+-- Tira do diário e do calendário o que foi registrado acima de p_page
+create or replace function public.trim_book_reading(p_book uuid, p_page int)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  owner uuid;
+  affected date[];
+  r record;
+begin
+  select user_id into owner from public.books where id = p_book;
+  if owner is null then return; end if;
+  affected := array(select distinct day from public.reading_log where book_id = p_book and to_page > p_page);
+  for r in
+    select day, sum(to_page - greatest(from_page, p_page))::int as pages
+      from public.reading_log
+     where book_id = p_book and to_page > p_page
+     group by day
+  loop
+    update public.reading_days
+       set pages = greatest(0, pages - r.pages)
+     where user_id = owner and day = r.day;
+  end loop;
+  delete from public.reading_log where book_id = p_book and from_page >= p_page and to_page > p_page;
+  update public.reading_log set to_page = p_page where book_id = p_book and from_page < p_page and to_page > p_page;
+  -- um dia que só existia por causa dessas páginas deixa de contar
+  delete from public.reading_days rd
+   where rd.user_id = owner
+     and rd.day = any(affected)
+     and rd.pages = 0
+     and not exists (select 1 from public.reading_log l where l.user_id = owner and l.day = rd.day);
+end;
+$$;
+
+create or replace function public.books_trim_reading()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- livro lido antes do app: a versão 2.1 cuida dele
+  if new.status = 'lido' and new.end_date is not null
+     and new.end_date < public.reading_since(new.user_id) then
+    return null;
+  end if;
+  if new.status in ('quero_ler', 'quero_comprar') and old.status not in ('quero_ler', 'quero_comprar') then
+    perform public.trim_book_reading(new.id, 0);
+  elsif new.current_page < old.current_page then
+    perform public.trim_book_reading(new.id, new.current_page);
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists books_trim_reading on public.books;
+create trigger books_trim_reading
+  after update of current_page, status on public.books
+  for each row
+  when (new.current_page < old.current_page or old.status is distinct from new.status)
+  execute function public.books_trim_reading();
+
+revoke all on function public.trim_book_reading(uuid, int) from public, anon, authenticated;
+revoke all on function public.books_trim_reading() from public, anon, authenticated;
