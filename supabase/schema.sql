@@ -1226,3 +1226,15 @@ create trigger books_trim_reading
 
 revoke all on function public.trim_book_reading(uuid, int) from public, anon, authenticated;
 revoke all on function public.books_trim_reading() from public, anon, authenticated;
+
+-- =====================================================================
+-- Versão 2.3: favoritos do anuário escolhidos à mão
+--
+-- favorite_rank marca um livro como um dos favoritos do ano em que foi
+-- terminado: 1, 2 ou 3 é o lugar dele no anuário (da esquerda para a
+-- direita). Sem nenhum escolhido no ano, o anuário mostra os três de
+-- cinco estrelas terminados por último.
+-- =====================================================================
+alter table public.books add column if not exists favorite_rank smallint;
+alter table public.books drop constraint if exists books_favorite_rank_check;
+alter table public.books add constraint books_favorite_rank_check check (favorite_rank between 1 and 3);

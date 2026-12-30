@@ -39,6 +39,8 @@ export interface Book {
   series_name?: string | null
   series_number?: number | null
   series_total?: number | null
+  /** Chosen as one of the favourites of the year it was finished in (1 to 3: its place in the yearbook). */
+  favorite_rank?: number | null
   /** A book still to buy: the price you saw, when, and where to buy it. */
   wish_price?: number | null
   wish_price_at?: string | null

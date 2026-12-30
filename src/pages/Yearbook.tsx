@@ -6,6 +6,7 @@ import { BackHeader, Empty } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { daysBetween } from '../lib/dates'
 import { yearStats } from '../lib/stats'
+import { FavoritesSheet, fiveStarFavorites } from '../components/FavoritesSheet'
 import { YearbookExport, type YearbookExportData } from '../components/YearbookExport'
 
 /** The app's web fonts as inline CSS, so the saved image is set in Fraunces and Instrument Sans too. */
@@ -40,7 +41,7 @@ function isLightPage() {
 }
 
 /** The story drawn at the width it is given (it is made at 360 × 640). */
-function ScaledStory({ d }: { d: YearbookExportData }) {
+function ScaledStory({ d, onPick }: { d: YearbookExportData; onPick: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [k, setK] = useState(1)
   useEffect(() => {
@@ -52,7 +53,7 @@ function ScaledStory({ d }: { d: YearbookExportData }) {
   }, [])
   return (
     <div ref={box} className="relative w-full overflow-hidden rounded-[6px] shadow-[0_10px_28px_rgba(0,0,0,.22)]" style={{ height: 640 * k }}>
-      <div style={{ transform: `scale(${k})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0 }}><YearbookExport d={d} /></div>
+      <div style={{ transform: `scale(${k})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0 }}><YearbookExport d={d} onPick={onPick} /></div>
     </div>
   )
 }
@@ -85,6 +86,10 @@ export function Yearbook() {
   const fastest = timed[0]
   const longest = [...read].filter((b) => b.pages).sort((a, b) => (b.pages ?? 0) - (a.pages ?? 0))[0]
   const favorites = read.filter((b) => b.rating === 5)
+  // the favourites shown: the ones chosen by hand, else the three five-star books finished last
+  const chosen = read.filter((b) => b.favorite_rank).sort((a, b) => (a.favorite_rank ?? 0) - (b.favorite_rank ?? 0)).slice(0, 3)
+  const shown = chosen.length ? chosen : fiveStarFavorites(read)
+  const [picking, setPicking] = useState(false)
   const topCategory = st.categories[0]
   const topAuthor = st.authors[0]
   const quotes = notes.filter((n) => n.kind === 'citacao' && n.created_at.startsWith(String(year)))
@@ -119,6 +124,7 @@ export function Yearbook() {
       fastest,
       avgRating: st.avgRating,
       fives: favorites.length,
+      favorites: shown,
       light,
     }
 
@@ -174,7 +180,7 @@ export function Yearbook() {
 
       <div className="mx-auto max-w-[480px] pb-4 pt-2">
         {/* the same story the image saves, at the width of the screen */}
-        <ScaledStory d={storyData} />
+        <ScaledStory d={storyData} onPick={() => setPicking(true)} />
 
         {quote && quoteBook && (
           <section className="mt-6 rounded-[4px] bg-surface2 px-[18px] py-4">
@@ -199,6 +205,8 @@ export function Yearbook() {
         )}
 
       </div>
+
+      <FavoritesSheet open={picking} onClose={() => setPicking(false)} year={year} books={read} chosen={chosen} />
 
       {/* the image that "Salvar imagem" saves, kept out of sight */}
       <div aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, pointerEvents: 'none' }}>

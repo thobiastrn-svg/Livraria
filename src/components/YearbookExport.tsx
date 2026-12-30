@@ -19,6 +19,7 @@ export interface YearbookExportData {
   fastest?: { b: Book; d: number }
   avgRating: number | null
   fives: number
+  favorites: Book[] // up to three, in their order
   light: boolean
 }
 
@@ -32,7 +33,10 @@ const Orn = ({ at }: { at: string }) => (
   </span>
 )
 
-export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData }>(function YearbookExport({ d }, ref) {
+/** The stars a book has, gold and empty, under its cover. */
+const starLine = (r: number | null | undefined) => (r ? '★'.repeat(r) + '☆'.repeat(5 - r) : '')
+
+export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData; onPick?: () => void }>(function YearbookExport({ d, onPick }, ref) {
   // the shelf holds as many spines as fit; narrower spines when the year was long
   const natural = d.read.map((_, i) => 17 + ((i * 7) % 9))
   const fits = natural.reduce((s, w) => s + w + 2, 0) <= SHELF
@@ -44,7 +48,7 @@ export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData
   const months = Array.from({ length: 12 }, () => [] as Book[])
   for (const b of d.read) if (b.end_date) months[Number(b.end_date.slice(5, 7)) - 1]?.push(b)
 
-  const favs = d.read.filter((b) => b.rating === 5).sort((a, b) => (b.end_date ?? '').localeCompare(a.end_date ?? '')).slice(0, 3)
+  const favs = d.favorites
 
   const cards: [string, string, string][] = []
   if (d.bestMonth >= 0) cards.push(['Mês mais lido', MONTH_NAMES[d.bestMonth], d.bestMonthPages !== null ? plural(d.bestMonthPages, 'página', 'páginas') : plural(d.byMonth[d.bestMonth], 'livro', 'livros')])
@@ -81,17 +85,25 @@ export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData
           <div><strong>{d.pages.toLocaleString('pt-BR')}</strong><small>páginas</small></div>
           <div><strong>{d.readingDays ? d.readingDays.toLocaleString('pt-BR') : '—'}</strong><small>{d.readingDays === 1 ? 'dia de leitura' : 'dias de leitura'}</small></div>
         </div>
-        {favs.length > 0 && (
+        {(favs.length > 0 || onPick) && (
           <>
-            <p className="yx-sec">os favoritos</p>
-            <div className="yx-favs">
+            <div className="yx-secw">
+              <p className="yx-sec">os favoritos</p>
+              {/* on screen only: the saved image has no pencil */}
+              {onPick && (
+                <button type="button" onClick={onPick} aria-label="Escolher os favoritos" className="yx-pick">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
+                </button>
+              )}
+            </div>
+            <div className="yx-favs" onClick={onPick} style={onPick ? { cursor: 'pointer' } : undefined}>
               {favs.map((b) => (
                 <div key={b.id} className="yx-fav">
                   <div className="yx-cv" style={{ '--c': bookColors(b.title, b.spine_color)[0] } as CSSProperties}>
                     {b.title}
                     {b.cover_url && <img src={b.cover_url} alt="" onError={(e) => e.currentTarget.remove()} />}
                   </div>
-                  <small>★★★★★</small>
+                  <small>{starLine(b.rating)}</small>
                 </div>
               ))}
             </div>
