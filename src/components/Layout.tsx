@@ -28,41 +28,6 @@ function Brand() {
   )
 }
 
-/**
- * Chrome on Android, opening the installed app cold, can lay the page out taller than the screen for a
- * moment, and a bar fixed to the bottom ends up below it, cut off, until a scroll makes it measure again.
- * Lift the bar by the part of the page that is below what is really visible (never for the keyboard).
- */
-function useNavLift() {
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!vv) return
-    const root = document.documentElement
-    const typing = () => { const e = document.activeElement as HTMLElement | null; return !!e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) }
-    const measure = () => {
-      const below = Math.round(window.innerHeight - (vv.height + vv.offsetTop))
-      root.style.setProperty('--nav-lift', below > 1 && below < 200 && !typing() && vv.scale <= 1.01 ? `${below}px` : '0px')
-    }
-    measure()
-    // the first moments after opening are when the sizes settle
-    const timers = [150, 500, 1200, 2500].map((ms) => window.setTimeout(measure, ms))
-    vv.addEventListener('resize', measure)
-    vv.addEventListener('scroll', measure)
-    window.addEventListener('resize', measure)
-    window.addEventListener('pageshow', measure)
-    document.addEventListener('visibilitychange', measure)
-    return () => {
-      timers.forEach(clearTimeout)
-      vv.removeEventListener('resize', measure)
-      vv.removeEventListener('scroll', measure)
-      window.removeEventListener('resize', measure)
-      window.removeEventListener('pageshow', measure)
-      document.removeEventListener('visibilitychange', measure)
-      root.style.removeProperty('--nav-lift')
-    }
-  }, [])
-}
-
 /** Desktop: fixed sidebar. */
 function Sidebar({ pathname }: { pathname: string }) {
   const { session } = useAuth()
@@ -176,7 +141,6 @@ function useMotion(main: RefObject<HTMLElement | null>, pathname: string, loadin
 
 export function Layout() {
   const { pathname } = useLocation()
-  useNavLift()
   const { loadError, reload, loading } = useData()
   const main = useRef<HTMLElement>(null)
   const back = useRef(false)
@@ -222,7 +186,6 @@ export function Layout() {
       <nav
         aria-label="Navegação principal"
         className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-md lg:hidden"
-        style={{ bottom: 'var(--nav-lift, 0px)' }}
       >
         <div className="mx-auto grid max-w-2xl grid-cols-5 items-start px-1 pt-2.5">
           {tab(TABS[0])}
