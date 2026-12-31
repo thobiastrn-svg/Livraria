@@ -9,6 +9,7 @@ import { isStored, keepCopy } from '../lib/coverStore'
 import { bookColors } from '../lib/color'
 import type { Book, BookInput, BookShelf, Goal, Loan, LoanInvite, LoanProgress, Note, NoteKind, Profile, ReadingDay, ReadingLog, Shelf, Status } from '../lib/types'
 import { useAuth } from './AuthContext'
+import { healPush } from '../lib/push'
 import { useToast } from './ToastContext'
 
 interface DataApi {
@@ -193,6 +194,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .subscribe()
     return () => { clearTimeout(timer); void db().removeChannel(channel) }
   }, [userId, reload])
+
+  // with the reminder on, make sure this device is still registered for it (once per opening)
+  const healed = useRef(false)
+  useEffect(() => {
+    if (!profile?.reminder_on || healed.current) return
+    healed.current = true
+    void healPush()
+  }, [profile?.reminder_on])
 
   // the reading calendar and the diary, fetched again after the database changed them
   const refreshReading = useCallback(async () => {

@@ -22,15 +22,38 @@ export async function enablePush(): Promise<PushResult> {
   if (!pushSupported()) return 'unsupported'
   const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
   if (perm !== 'granted') return 'denied'
+  return register()
+}
+
+/**
+ * Registers this device, replacing a registration the server no longer has: the push service can drop a
+ * device (cleared browser data, a cleaner app, a reinstall), the reminder then forgets it, and the
+ * browser may still hold the dead one.
+ */
+async function register(): Promise<PushResult> {
   try {
     const reg = await navigator.serviceWorker.ready
-    const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC) }))
+    let sub = await reg.pushManager.getSubscription()
+    if (sub) {
+      const { data, error } = await db().from('push_subscriptions').select('id').eq('endpoint', sub.endpoint).maybeSingle()
+      if (error) return 'error'
+      if (data) return 'ok'
+      await sub.unsubscribe()
+    }
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC) })
     const j = sub.toJSON()
     const { error } = await db().rpc('save_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys?.p256dh, p_auth: j.keys?.auth })
     return error ? 'error' : 'ok'
-  } catch {
+  } catch (e) {
+    console.error(e)
     return 'error'
   }
+}
+
+/** On opening the app with the reminder on: quietly registers this device again if it was dropped. */
+export async function healPush() {
+  if (needsInstall() || !pushSupported() || Notification.permission !== 'granted') return
+  await register()
 }
 
 /** Whether this device is already registered. */
