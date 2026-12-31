@@ -91,7 +91,14 @@ export function Yearbook() {
   const shown = chosen.length ? chosen : fiveStarFavorites(read)
   const [picking, setPicking] = useState(false)
   const topCategory = st.categories[0]
-  const topAuthor = st.authors[0]
+  // the author of the house: the most books read in the year (at least two); pages read break a tie
+  const byAuthor = new Map<string, { books: number; pages: number }>()
+  for (const b of read) for (const a of (b.authors ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+    const t = byAuthor.get(a) ?? { books: 0, pages: 0 }
+    byAuthor.set(a, { books: t.books + 1, pages: t.pages + (b.pages ?? 0) })
+  }
+  const best = [...byAuthor.entries()].sort((x, y) => y[1].books - x[1].books || y[1].pages - x[1].pages || x[0].localeCompare(y[0]))[0]
+  const topAuthor: [string, number, number] | undefined = best && best[1].books > 1 ? [best[0], best[1].books, best[1].pages] : undefined
   const quotes = notes.filter((n) => n.kind === 'citacao' && n.created_at.startsWith(String(year)))
   const quote = quotes.find((n) => readIds.has(n.book_id)) ?? quotes[0]
   const quoteBook = quote ? books.find((b) => b.id === quote.book_id) : undefined

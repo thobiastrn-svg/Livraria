@@ -13,7 +13,7 @@ export interface YearbookExportData {
   byMonth: number[]
   bestMonth: number
   bestMonthPages: number | null // pages read in the best month, when the calendar has them
-  topAuthor?: [string, number]
+  topAuthor?: [string, number, number] // name, books and pages read in the year
   topCategory?: [string, number]
   longest?: Book
   fastest?: { b: Book; d: number }
@@ -52,7 +52,7 @@ export const YearbookExport = forwardRef<HTMLDivElement, { d: YearbookExportData
 
   const cards: [string, string, string][] = []
   if (d.bestMonth >= 0) cards.push(['Mês mais lido', MONTH_NAMES[d.bestMonth], d.bestMonthPages !== null ? plural(d.bestMonthPages, 'página', 'páginas') : plural(d.byMonth[d.bestMonth], 'livro', 'livros')])
-  if (d.topAuthor && d.topAuthor[1] > 1) cards.push(['Autor da casa', d.topAuthor[0], plural(d.topAuthor[1], 'livro', 'livros')])
+  if (d.topAuthor) cards.push(['Autor da casa', d.topAuthor[0], plural(d.topAuthor[1], 'livro', 'livros') + (d.topAuthor[2] ? ` · ${plural(d.topAuthor[2], 'página', 'páginas')}` : '')])
   if (d.topCategory) cards.push(['Gênero do ano', d.topCategory[0], plural(d.topCategory[1], 'livro', 'livros')])
   if (d.longest?.pages) cards.push(['O mais longo', d.longest.title, plural(d.longest.pages, 'página', 'páginas')])
   if (d.fastest) cards.push(['Leitura mais rápida', d.fastest.b.title, plural(d.fastest.d, 'dia', 'dias')])
