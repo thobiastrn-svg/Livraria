@@ -39,8 +39,8 @@ export function Home() {
   const quote = notes.find((n) => n.kind === 'citacao' && bookById.has(n.book_id))
   const quoteBook = quote ? bookById.get(quote.book_id) : undefined
   const recentNotes = notes.filter((n) => n.id !== quote?.id).slice(0, 3)
-  // pages of the books finished this year plus where you are in the ones being read now
-  const pagesYear = read.reduce((s, b) => s + (b.pages ?? b.current_page ?? 0), 0) + reading.reduce((s, b) => s + (b.current_page ?? 0), 0)
+  // pages marked in the reading calendar this year: a book carried over from last year counts only what was read now
+  const pagesYear = days.reduce((s, d) => (d.day.startsWith(`${year}-`) ? s + d.pages : s), 0)
   const missingPages = read.filter((b) => !b.pages).length
   const bookYear = now.getMonth() === 11 ? year : now.getMonth() === 0 ? year - 1 : null
   const bookYearCount = bookYear === year ? done : bookYear ? finishedIn(books, bookYear).length : 0
